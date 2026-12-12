@@ -218,7 +218,7 @@ async function renderKpiSetting() {
         padding: 20px 30px;
         border-radius: 12px;
         margin-bottom: 25px;
-        font-family: 'Outfit', sans-serif;
+        font-family: 'Chakra Petch', sans-serif;
         display: flex;
         justify-content: space-between;
         align-items: center;
@@ -231,7 +231,7 @@ async function renderKpiSetting() {
       .kpiset-header-totals { display: flex; gap: 22px; flex-wrap: wrap; margin-top: 10px; }
       .kpiset-header-totals .stat { display: flex; flex-direction: column; gap: 2px; }
       .kpiset-header-totals .stat-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.5px; color: #8fa1bd; }
-      .kpiset-header-totals .stat-value { font-size: 18px; font-weight: 700; color: #fce268; font-family: 'Outfit', sans-serif; }
+      .kpiset-header-totals .stat-value { font-size: 18px; font-weight: 700; color: #fce268; font-family: 'Chakra Petch', sans-serif; }
       .kpiset-btn {
         border: none;
         border-radius: 20px;
@@ -282,7 +282,7 @@ async function renderKpiSetting() {
         width: 100%;
         border-collapse: collapse;
         font-size: 12px;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
       }
       .kpiset-table th {
         font-weight: 600;
@@ -381,7 +381,7 @@ async function renderKpiSetting() {
         gap: 10px;
         flex-wrap: wrap;
         margin: 18px 0 10px 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
       }
       .kpiset-scope-row label { font-size: 12.5px; font-weight: 700; color: #334155; display: flex; align-items: center; gap: 6px; }
       .kpiset-scope-select {

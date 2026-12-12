@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap');
+
+/* ฟอนต์ทั้งระบบ: Bai Jamjuree = ข้อความ, Chakra Petch = หัวข้อ/ตัวเลข - ปุ่มและช่องกรอกใช้ฟอนต์เดียวกับหน้า */
+button, input, select, textarea { font-family: inherit; }
 
 :root {
   --bg-main: #fbf9f4;
@@ -31,7 +34,7 @@
 }
 
 body {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   background-color: var(--bg-main);
   color: var(--text-dark);
   height: 100vh;
@@ -40,7 +43,7 @@ body {
 }
 
 h1, h2, h3, .brand-name {
-  font-family: 'Outfit', sans-serif;
+  font-family: 'Chakra Petch', sans-serif;
 }
 
 /* Layout Structure */
@@ -902,7 +905,7 @@ h1, h2, h3, .brand-name {
 .cohort-table {
   border-collapse: collapse;
   width: max-content;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   font-size: 13px;
   background-color: #fff;
   border-radius: 8px;
@@ -957,7 +960,7 @@ h1, h2, h3, .brand-name {
 .exec-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   font-size: 13px;
   background-color: #fff;
   border: 1px solid #ddd;
@@ -1093,7 +1096,7 @@ h1, h2, h3, .brand-name {
 .cohort-table {
   border-collapse: collapse;
   width: max-content;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   font-size: 13px;
   background-color: #fff;
   border-radius: 8px;
@@ -1148,7 +1151,7 @@ h1, h2, h3, .brand-name {
 .exec-table {
   width: 100%;
   border-collapse: collapse;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   font-size: 13px;
   background-color: #fff;
   border: 1px solid #ddd;
@@ -1194,7 +1197,7 @@ h1, h2, h3, .brand-name {
    ========================================= */
 .ytd-table {
   border-collapse: collapse;
-  font-family: 'Inter', sans-serif;
+  font-family: 'Bai Jamjuree', sans-serif;
   font-size: 13px;
   background-color: #fff;
   border: 2px solid #666;

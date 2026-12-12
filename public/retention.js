@@ -300,7 +300,7 @@ function retInjectStyles() {
   const style = document.createElement('style');
   style.id = 'retention-styles';
   style.textContent = `
-    .retention-container { font-family: 'Inter','Outfit',sans-serif; color:#1e293b; }
+    .retention-container { font-family: 'Bai Jamjuree', sans-serif; color:#1e293b; }
     .retention-header { background: linear-gradient(135deg, #0b2240 0%, #1e293b 100%); color:#fff; padding:25px 30px; border-radius:16px; margin-bottom:18px; box-shadow:0 10px 20px rgba(0,0,0,0.05); }
     .retention-header-text h2 { margin:0; font-size:24px; font-weight:700; letter-spacing:.3px; }
     .retention-header-text p { margin:6px 0 0; font-size:13.5px; color:#cbd5e1; }

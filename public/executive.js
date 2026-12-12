@@ -17,7 +17,7 @@ function renderExecutive1(filteredData, rawData) {
         box-sizing: border-box;
       }
       .exec-section-title {
-        font-family: 'Outfit', 'Inter', sans-serif;
+        font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif;
         font-size: 15px;
         font-weight: 700;
         color: #1e293b;
@@ -86,7 +86,7 @@ function renderExecutive1(filteredData, rawData) {
         min-width: 0;
       }
       .kpi-card-label {
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
         font-size: 11px;
         font-weight: 700;
         letter-spacing: 0.4px;
@@ -103,7 +103,7 @@ function renderExecutive1(filteredData, rawData) {
         margin-top: 2px;
       }
       .kpi-card-value {
-        font-family: 'Outfit', 'Inter', sans-serif;
+        font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif;
         font-size: 22px;
         font-weight: 800;
         color: #0f172a;
@@ -144,7 +144,7 @@ function renderExecutive1(filteredData, rawData) {
         table-layout: fixed;
         border-collapse: separate;
         border-spacing: 0;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
         font-size: 12px;
         background-color: #f3f8fe;
         border-radius: 12px;
@@ -249,7 +249,7 @@ function renderExecutive1(filteredData, rawData) {
         flex-wrap: wrap;
         gap: 16px;
         margin: -4px 0 14px 2px;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
         font-size: 11.5px;
         color: #64748b;
       }
@@ -273,7 +273,7 @@ function renderExecutive1(filteredData, rawData) {
         align-items: center;
         gap: 8px;
         margin: -4px 0 14px 2px;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
         font-size: 12px;
       }
       .exec-filter-summary-title { font-weight: 700; color: #475569; }

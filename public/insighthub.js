@@ -719,7 +719,7 @@ function renderInsightHub(filteredData, rawData) {
         padding: 20px 30px;
         border-radius: 12px;
         margin-bottom: 25px;
-        font-family: 'Outfit', sans-serif;
+        font-family: 'Chakra Petch', sans-serif;
       }
       .hub-header h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
       
@@ -813,7 +813,7 @@ function renderInsightHub(filteredData, rawData) {
         width: 100%;
         border-collapse: collapse;
         font-size: 12px;
-        font-family: 'Inter', sans-serif;
+        font-family: 'Bai Jamjuree', sans-serif;
         text-align: left;
       }
       .customer-table th {
@@ -2083,7 +2083,7 @@ function renderCustomerProfileView(c, container, filteredData, rawData) {
     </div>
 
     <div style="text-align: center; margin-bottom: 30px;">
-      <h2 style="font-size: 26px; font-weight: 700; color: #0f172a; margin: 0 0 8px 0; font-family: 'Outfit', sans-serif;">Customer Profile</h2>
+      <h2 style="font-size: 26px; font-weight: 700; color: #0f172a; margin: 0 0 8px 0; font-family: 'Chakra Petch', sans-serif;">Customer Profile</h2>
       <p style="color: #64748b; font-size: 14px; margin: 0;">กรอกเบอร์โทรศัพท์เพื่อดูข้อมูลลูกค้าแบบละเอียด</p>
     </div>
 

@@ -1462,7 +1462,7 @@ function stgInjectStyles() {
       padding: 20px 30px;
       border-radius: 12px;
       margin-bottom: 20px;
-      font-family: 'Outfit', sans-serif;
+      font-family: 'Chakra Petch', sans-serif;
     }
     .stg-header h2 { margin: 0 0 4px 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
     .stg-header h2 i { color: #fce268; margin-right: 8px; }
@@ -1526,7 +1526,7 @@ function stgInjectStyles() {
     @media (max-width: 560px) { .stg-import-link, .stg-sheet-status { margin-left: 0; } .stg-import-link { flex-wrap: wrap; } }
 
     .stg-table-wrapper { overflow-x: auto; }
-    .stg-table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: 'Inter', sans-serif; }
+    .stg-table { width: 100%; border-collapse: collapse; font-size: 13px; font-family: 'Bai Jamjuree', sans-serif; }
     .stg-table th {
       font-weight: 600; padding: 10px 8px; border-bottom: 2px solid #eee; white-space: nowrap;
       color: #444; background: #fafafa; text-align: center;
@@ -1571,7 +1571,7 @@ function stgInjectStyles() {
     .stg-form-group label { display: block; font-size: 12.5px; font-weight: 600; color: #334155; margin-bottom: 6px; }
     .stg-input {
       width: 100%; padding: 9px 12px; font-size: 13px; border: 1px solid #e2e8f0; border-radius: 8px;
-      box-sizing: border-box; font-family: 'Inter', sans-serif;
+      box-sizing: border-box; font-family: 'Bai Jamjuree', sans-serif;
     }
     .stg-input:focus { border-color: #1e293b; outline: none; }
     .stg-input:disabled { background: #f8fafc; color: #94a3b8; }

@@ -114,12 +114,12 @@ function memInjectStyles() {
   const style = document.createElement('style');
   style.id = 'membership-styles';
   style.textContent = `
-    #view-membership { font-family: 'Inter', sans-serif; color: #1e293b; }
+    #view-membership { font-family: 'Bai Jamjuree', sans-serif; color: #1e293b; }
     .mem-hero { position: relative; overflow: hidden; border-radius: 24px; padding: 46px 24px 34px; margin-bottom: 34px; text-align: center;
       background: radial-gradient(circle at 12% 20%, rgba(217,95,29,0.16), rgba(217,95,29,0) 38%), radial-gradient(circle at 88% 80%, rgba(56,189,248,0.16), rgba(56,189,248,0) 40%), linear-gradient(135deg, #fff7f0 0%, #fdf2f8 50%, #eef6ff 100%); }
     .mem-hero-deco { position: absolute; color: #d95f1d; opacity: 0.18; pointer-events: none; }
     .mem-hero-icon { width: 58px; height: 58px; border-radius: 18px; margin: 0 auto 14px; background: #fff; color: #d95f1d; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 8px 22px rgba(217,95,29,0.18); }
-    .mem-hero h2 { margin: 0; font-family: 'Outfit', 'Inter', sans-serif; font-size: 34px; font-weight: 800; color: #1e293b; letter-spacing: 0.2px; }
+    .mem-hero h2 { margin: 0; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 34px; font-weight: 800; color: #1e293b; letter-spacing: 0.2px; }
     .mem-crumb { margin-top: 8px; font-size: 12.5px; color: #64748b; }
     .mem-crumb a { color: #1e293b; font-weight: 600; text-decoration: none; cursor: pointer; }
     .mem-export-btn { position: relative; z-index: 1; margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border: none; border-radius: 999px; background: #1e293b; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px rgba(15,23,42,0.18); }
@@ -128,11 +128,11 @@ function memInjectStyles() {
     .mem-hero-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px; position: relative; z-index: 1; }
     .mem-hero-stat { background: rgba(255,255,255,0.85); border: 1px solid rgba(255,255,255,0.9); border-radius: 16px; padding: 12px 20px; min-width: 150px; box-shadow: 0 4px 14px rgba(15,23,42,0.05); }
     .mem-hero-stat span { display: block; font-size: 11.5px; color: #64748b; margin-bottom: 4px; }
-    .mem-hero-stat b { font-family: 'Outfit', 'Inter', sans-serif; font-size: 22px; font-weight: 800; color: #1e293b; }
+    .mem-hero-stat b { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 22px; font-weight: 800; color: #1e293b; }
     .mem-hero-stat b small { font-size: 12px; font-weight: 600; color: #64748b; margin-left: 4px; }
 
     .mem-section-head { text-align: center; margin: 0 auto 26px; max-width: 560px; }
-    .mem-section-head h3 { margin: 0 0 8px; font-family: 'Outfit', 'Inter', sans-serif; font-size: 26px; font-weight: 800; color: #1e293b; }
+    .mem-section-head h3 { margin: 0 0 8px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 26px; font-weight: 800; color: #1e293b; }
     .mem-section-head p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.7; }
 
     .mem-tier-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-bottom: 36px; }
@@ -145,11 +145,11 @@ function memInjectStyles() {
     .mem-ribbon { position: absolute; top: 16px; right: -36px; transform: rotate(45deg); background: #d95f1d; color: #fff; font-size: 10.5px; font-weight: 700; padding: 4px 40px; letter-spacing: 0.3px; }
     .mem-tier-top { padding: 22px 18px 16px; }
     .mem-tier-badge { width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 10px; background: var(--tier-soft); color: var(--tier-fg); display: flex; align-items: center; justify-content: center; font-size: 18px; }
-    .mem-tier-name { font-family: 'Outfit', 'Inter', sans-serif; font-size: 20px; font-weight: 800; color: #1e293b; }
+    .mem-tier-name { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 20px; font-weight: 800; color: #1e293b; }
     .mem-tier-band { background: var(--tier-band); padding: 14px 18px; font-size: 12.5px; color: #475569; line-height: 1.6; min-height: 64px; display: flex; flex-direction: column; justify-content: center; }
     .mem-tier-band b { color: var(--tier-fg); }
-    .mem-tier-price { padding: 18px 18px 6px; font-family: 'Outfit', 'Inter', sans-serif; font-size: 30px; font-weight: 800; color: var(--tier-fg); line-height: 1; }
-    .mem-tier-price small { display: block; margin-top: 6px; font-family: 'Inter', sans-serif; font-size: 11.5px; font-weight: 500; color: #94a3b8; }
+    .mem-tier-price { padding: 18px 18px 6px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 30px; font-weight: 800; color: var(--tier-fg); line-height: 1; }
+    .mem-tier-price small { display: block; margin-top: 6px; font-family: 'Bai Jamjuree', sans-serif; font-size: 11.5px; font-weight: 500; color: #94a3b8; }
     .mem-tier-list { list-style: none; margin: 10px 0 0; padding: 0 22px; text-align: left; flex: 1; }
     .mem-tier-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px dashed #e2e8f0; font-size: 13px; color: #475569; }
     .mem-tier-list li i { width: 22px; height: 22px; border-radius: 50%; background: var(--tier-soft); color: var(--tier-fg); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; flex-shrink: 0; }

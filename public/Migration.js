@@ -49,7 +49,7 @@ function renderExecutive2(filteredData, rawData) {
         background: #fff; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); overflow-x: auto;
       }
       .exec2-table {
-        width: 100%; border-collapse: collapse; font-family: 'Inter', sans-serif;
+        width: 100%; border-collapse: collapse; font-family: 'Bai Jamjuree', sans-serif;
       }
       .exec2-table th, .exec2-table td { padding: 15px 20px; text-align: left; border-bottom: 1px solid #f2f2f2; }
       .exec2-table th { color: #777; font-weight: 600; font-size: 13px; background: #fff; white-space: nowrap; }
