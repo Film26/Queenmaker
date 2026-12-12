@@ -1,17 +1,26 @@
 // public/membership.js
-// หน้า MEMBERSHIP (เมนูด้านซ้าย) - จัดระดับสมาชิกจาก "ยอดซื้อสะสมทุกปี" ของลูกค้าแต่ละคนในข้อมูลหลักที่นำเข้า (rawData)
-// ไม่มีฐานข้อมูลสมาชิกแยก: ทุกตัวเลขคำนวณจากออเดอร์จริงทุกครั้งที่เปิดหน้า/ข้อมูลอัปเดต (ข้อมูลของ Sales Admin
-// ถูกกรองมาจากเซิร์ฟเวอร์แล้ว จึงเห็นเฉพาะลูกค้าของตัวเองเหมือนหน้าอื่น)
-// เกณฑ์ระดับตรงกับ LTV tier ของ InsightHub (25k / 12k / 4.5k) แก้ได้ที่ MEMBERSHIP_TIERS ด้านล่างที่เดียว
-// สถานะความเคลื่อนไหวนับจาก "วันที่ล่าสุดในข้อมูล" ไม่ใช่วันนี้ ตัวเลขจึงไม่เปลี่ยนเองถ้าข้อมูลไม่ได้อัปเดต
+// หน้า MEMBERSHIP (เมนูด้านซ้าย เปิดเป็นแท็บใหม่) - จัดระดับสมาชิกตาม "เกณฑ์ Customer Tier" จาก "ยอดซื้อสะสมต่อปี"
+// ของลูกค้าแต่ละคนในข้อมูลหลักที่นำเข้า (rawData) ไม่มีฐานข้อมูลสมาชิกแยก: ทุกตัวเลขคำนวณจากออเดอร์จริงทุกครั้งที่เปิดหน้า/ข้อมูล
+// อัปเดต (ข้อมูลของ Sales Admin ถูกกรองมาจากเซิร์ฟเวอร์แล้ว จึงเห็นเฉพาะลูกค้าของตัวเองเหมือนหน้าอื่น)
+// - เกณฑ์มี 2 ชุด: Holista + CRM และ Kides Group (ลูกค้าที่ออเดอร์ส่วนใหญ่มาจากช่องทาง FBK / LK) แก้ตัวเลขได้ที่ MEMBERSHIP_GROUPS
+// - ระดับคิดจากยอดซื้อของ "ปีที่เลือก" (ค่าเริ่มต้น = ปีล่าสุดในข้อมูล) นับเฉพาะลูกค้าที่มียอดซื้อในปีนั้น
+// - สถานะความเคลื่อนไหวนับจาก "วันที่ล่าสุดในข้อมูล" ไม่ใช่วันนี้ ตัวเลขจึงไม่เปลี่ยนเองถ้าข้อมูลไม่ได้อัปเดต
 
-// โทนสีเป็นมิตร: แต่ละระดับมีสีของตัวเอง (พาสเทลอ่อนเป็นพื้น สีเข้มเป็นตัวอักษร) โดย Gold/Platinum ยังเป็นส้ม/กรมท่าของธีม
+// เรียงจากระดับสูงสุดลงมา (สีตามเกณฑ์ Customer Tier): color = สีแท่ง/กรอบ, fg = สีตัวอักษร, soft/band = พื้นอ่อน
 const MEMBERSHIP_TIERS = [
-  { id: 'platinum', name: 'Platinum', th: 'ลูกค้าคนสำคัญที่สุดของแบรนด์', min: 25000, color: '#1e293b', fg: '#1e293b', onBar: '#ffffff', soft: '#e8edf5', band: '#eef2f8', icon: 'fa-crown' },
-  { id: 'gold', name: 'Gold', th: 'ลูกค้าประจำที่ซื้อยอดสูง', min: 12000, color: '#d95f1d', fg: '#c2410c', onBar: '#ffffff', soft: '#fdebdf', band: '#fff4ec', icon: 'fa-medal' },
-  { id: 'silver', name: 'Silver', th: 'ลูกค้าที่กลับมาซื้อต่อเนื่อง', min: 4500, color: '#8b5cf6', fg: '#6d28d9', onBar: '#ffffff', soft: '#ede9fe', band: '#f5f3ff', icon: 'fa-award' },
-  { id: 'member', name: 'Member', th: 'สมาชิกใหม่และลูกค้าทั่วไป', min: 0, color: '#38bdf8', fg: '#0369a1', onBar: '#0c4a6e', soft: '#e0f2fe', band: '#f0f9ff', icon: 'fa-heart' }
+  { id: 'diamond', name: 'Diamond', th: 'ลูกค้าคนสำคัญที่สุดของแบรนด์', color: '#7c3aed', fg: '#6d28d9', onBar: '#ffffff', soft: '#ede9fe', band: '#f5f3ff', icon: 'fa-gem' },
+  { id: 'platinum', name: 'Platinum', th: 'ลูกค้าประจำยอดสูงมาก', color: '#4aa3df', fg: '#0369a1', onBar: '#ffffff', soft: '#e0f2fe', band: '#f0f9ff', icon: 'fa-crown' },
+  { id: 'gold', name: 'Gold', th: 'ลูกค้าประจำที่ซื้อยอดสูง', color: '#d4a03a', fg: '#a16207', onBar: '#ffffff', soft: '#fdf3dc', band: '#fffaf0', icon: 'fa-medal' },
+  { id: 'silver', name: 'Silver', th: 'ลูกค้าที่กลับมาซื้อต่อเนื่อง', color: '#6b7280', fg: '#4b5563', onBar: '#ffffff', soft: '#e5e7eb', band: '#f6f7f9', icon: 'fa-award' },
+  { id: 'junior', name: 'Junior', th: 'สมาชิกใหม่และลูกค้าทั่วไป', color: '#cbd5e1', fg: '#475569', onBar: '#334155', soft: '#eef2f6', band: '#f8fafc', icon: 'fa-seedling' }
 ];
+// ยอดซื้อขั้นต่ำ (บาท) ต่อปีของแต่ละระดับ แยกตามกลุ่มเกณฑ์
+const MEMBERSHIP_GROUPS = [
+  { id: 'main', name: 'Holista + CRM', mins: { diamond: 45000, platinum: 35000, gold: 25000, silver: 5900, junior: 0 } },
+  { id: 'kides', name: 'Kides', mins: { diamond: 25000, platinum: 18000, gold: 12000, silver: 3000, junior: 0 } }
+];
+// ลูกค้าที่ออเดอร์มาจาก Sub Channel เหล่านี้เกินครึ่ง = ใช้เกณฑ์ Kides
+const MEMBERSHIP_KIDES_SUBCHANNELS = ['FBK', 'LK'];
 // วันนับจากซื้อครั้งล่าสุด (เทียบกับวันที่ล่าสุดในข้อมูล)
 const MEMBERSHIP_STATUS = [
   { id: 'active', label: 'Active', th: 'ซื้อภายใน 90 วัน', maxDays: 90, color: '#15803d', bg: '#dcfce7', icon: 'fa-circle-check' },
@@ -19,18 +28,19 @@ const MEMBERSHIP_STATUS = [
   { id: 'inactive', label: 'ไม่เคลื่อนไหว', th: 'เกิน 180 วัน', maxDays: Infinity, color: '#64748b', bg: '#f1f5f9', icon: 'fa-moon' }
 ];
 const MEMBERSHIP_PAGE_SIZE = 20;
-// ลูกค้าที่ยอดสะสมถึง 80% ของเกณฑ์ระดับถัดไปแล้ว = "ใกล้เลื่อนระดับ"
+// ลูกค้าที่ยอดปีนี้ถึง 80% ของเกณฑ์ระดับถัดไปแล้ว = "ใกล้เลื่อนระดับ"
 const MEMBERSHIP_NEAR_UPGRADE = 0.8;
 
-const memState = { search: '', tier: 'all', sort: 'spend', page: 1 };
-let memCache = { src: null, data: null };
+const memState = { search: '', tier: 'all', group: 'all', year: null, sort: 'spend', page: 1 };
+let memCache = { src: null, base: null, key: null, data: null };
 
 function memEsc(v) {
   return String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 const memMoney = (v) => '฿' + Math.round(v || 0).toLocaleString('th-TH');
 const memCompact = (v) => (typeof formatCompactCurrency === 'function' ? formatCompactCurrency(v, 1) : memMoney(v));
-const memTierOf = (spend) => MEMBERSHIP_TIERS.find(t => spend >= t.min) || MEMBERSHIP_TIERS[MEMBERSHIP_TIERS.length - 1];
+const memGroupById = (id) => MEMBERSHIP_GROUPS.find(g => g.id === id) || MEMBERSHIP_GROUPS[0];
+const memTierOf = (spend, group) => MEMBERSHIP_TIERS.find(t => spend >= group.mins[t.id]) || MEMBERSHIP_TIERS[MEMBERSHIP_TIERS.length - 1];
 const memStatusOf = (days) => MEMBERSHIP_STATUS.find(s => days <= s.maxDays);
 function memMaskPhone(p) {
   const d = String(p || '').replace(/\D/g, '');
@@ -43,12 +53,12 @@ function memDateText(d) {
   return d.d + ' ' + th[d.m - 1] + ' ' + d.y;
 }
 
-// รวมออเดอร์เป็นรายลูกค้า: ยอดซื้อสะสม, จำนวนออเดอร์ (ไม่นับเลขออเดอร์ซ้ำ), ซื้อครั้งแรก/ล่าสุด, ช่องทางที่ซื้อบ่อยสุด
-function buildMembershipData() {
-  const rows = window.rawData || (typeof rawData !== 'undefined' ? rawData : []);
-  if (memCache.src === rows && memCache.data) return memCache.data;
+// รวมออเดอร์เป็นรายลูกค้า (คำนวณครั้งเดียวต่อชุดข้อมูล): ยอดซื้อและจำนวนออเดอร์แยกรายปี (ไม่นับเลขออเดอร์ซ้ำ),
+// ซื้อครั้งแรก/ล่าสุด, ช่องทางที่ซื้อบ่อยสุด และจำนวนออเดอร์จาก FBK/LK (ใช้ตัดสินกลุ่มเกณฑ์)
+function memBuildBase(rows) {
   const hasOrderCol = typeof getOrderIdColumnKey === 'function' && !!getOrderIdColumnKey();
-  const byId = new Map();
+  const kidesSubs = MEMBERSHIP_KIDES_SUBCHANNELS.map(s => s.toUpperCase());
+  const byId = new Map(), years = new Set();
   let latestVal = 0, latest = null;
   rows.forEach(row => {
     if (typeof isSaleOrder === 'function' && !isSaleOrder(row)) return;
@@ -56,57 +66,92 @@ function buildMembershipData() {
     if (!id) return;
     let c = byId.get(id);
     if (!c) {
-      c = { id, name: '', phone: '', spend: 0, orders: 0, orderIds: new Set(), first: null, last: null, channels: {} };
+      c = { id, name: '', phone: '', spendByYear: {}, ordersByYear: {}, orderKeys: new Set(), first: null, last: null, channels: {}, rowCount: 0, kidesRows: 0 };
       byId.set(id, c);
     }
     if (!c.name) c.name = String(getRowValue(row, ['CustomerName', 'Customer Name', 'ชื่อ (ลูกค้า)', 'ชื่อลูกค้า', 'ชื่อ']) || '').trim();
     if (!c.phone) c.phone = String(getRowValue(row, ['Phone', 'phone', 'เบอร์โทร (ลูกค้า)', 'เบอร์โทร', 'เบอร์']) || '').trim();
-    c.spend += getRowRevenueOrZero(row);
-    if (hasOrderCol) {
-      const oid = getOrderId(row);
-      if (!oid || !c.orderIds.has(oid)) { c.orders++; if (oid) c.orderIds.add(oid); }
-    } else {
-      c.orders++;
-    }
-    const d = parseDate(window.getRowDateStr(row));
-    if (d) {
-      const val = d.y * 10000 + d.m * 100 + d.d;
-      const dd = { y: d.y, m: d.m, d: d.d, val };
-      if (!c.first || val < c.first.val) c.first = dd;
-      if (!c.last || val > c.last.val) c.last = dd;
-      if (val > latestVal) { latestVal = val; latest = dd; }
-    }
+    c.rowCount++;
+    const sub = typeof getNormalizedSubChannel === 'function' ? String(getNormalizedSubChannel(row) || '').trim().toUpperCase() : '';
+    if (kidesSubs.indexOf(sub) !== -1) c.kidesRows++;
     const ch = typeof getNormalizedChannel === 'function' ? getNormalizedChannel(getRowValue(row, ['ช่องทาง', 'Channel']), row) : '';
     if (ch) c.channels[ch] = (c.channels[ch] || 0) + 1;
+    const d = parseDate(window.getRowDateStr(row));
+    if (!d) return; // ไม่มีวันที่ = ไม่รู้ว่าเป็นยอดของปีไหน
+    years.add(d.y);
+    const val = d.y * 10000 + d.m * 100 + d.d;
+    const dd = { y: d.y, m: d.m, d: d.d, val };
+    if (!c.first || val < c.first.val) c.first = dd;
+    if (!c.last || val > c.last.val) c.last = dd;
+    if (val > latestVal) { latestVal = val; latest = dd; }
+    c.spendByYear[d.y] = (c.spendByYear[d.y] || 0) + getRowRevenueOrZero(row);
+    let newOrder = true;
+    if (hasOrderCol) {
+      const oid = getOrderId(row);
+      if (oid) { const k = d.y + '|' + oid; newOrder = !c.orderKeys.has(k); c.orderKeys.add(k); }
+    }
+    if (newOrder) c.ordersByYear[d.y] = (c.ordersByYear[d.y] || 0) + 1;
   });
+  const customers = Array.from(byId.values()).map(c => ({
+    id: c.id, name: c.name || '(ไม่มีชื่อ)', phone: c.phone, spendByYear: c.spendByYear, ordersByYear: c.ordersByYear,
+    first: c.first, last: c.last,
+    group: memGroupById(c.kidesRows * 2 > c.rowCount ? 'kides' : 'main'),
+    topChannel: Object.keys(c.channels).sort((a, b) => c.channels[b] - c.channels[a])[0] || '-'
+  }));
+  return { customers, years: Array.from(years).sort((a, b) => b - a), latest };
+}
+
+// สมาชิกของปีที่เลือก (ทุกกลุ่ม) - ตัวกรองกลุ่ม/ระดับ/ค้นหา ทำทีหลังใน memView / memFilteredMembers
+function buildMembershipData() {
+  const rows = window.rawData || (typeof rawData !== 'undefined' ? rawData : []);
+  if (memCache.src !== rows) memCache = { src: rows, base: memBuildBase(rows), key: null, data: null };
+  const base = memCache.base;
+  if (memState.year === null || base.years.indexOf(memState.year) === -1) memState.year = base.years[0] || null;
+  const year = memState.year;
+  if (memCache.key === year && memCache.data) return memCache.data;
 
   const toTime = (d) => d ? Date.UTC(d.y, d.m - 1, d.d) : null;
-  const latestTime = toTime(latest);
-  const members = Array.from(byId.values()).map(c => {
-    const tier = memTierOf(c.spend);
+  const latestTime = toTime(base.latest);
+  const members = base.customers.filter(c => (c.spendByYear[year] || 0) > 0).map(c => {
+    const spend = c.spendByYear[year];
+    const orders = c.ordersByYear[year] || 0;
+    const tier = memTierOf(spend, c.group);
     const tierIdx = MEMBERSHIP_TIERS.indexOf(tier);
     const next = tierIdx > 0 ? MEMBERSHIP_TIERS[tierIdx - 1] : null;
+    const nextMin = next ? c.group.mins[next.id] : 0;
     const days = c.last && latestTime !== null ? Math.round((latestTime - toTime(c.last)) / 86400000) : Infinity;
-    const topChannel = Object.keys(c.channels).sort((a, b) => c.channels[b] - c.channels[a])[0] || '-';
     return {
-      id: c.id, name: c.name || '(ไม่มีชื่อ)', phone: c.phone, spend: c.spend, orders: c.orders,
-      aov: c.orders ? c.spend / c.orders : 0, first: c.first, last: c.last, days,
-      tier, next, toNext: next ? Math.max(0, next.min - c.spend) : 0,
-      status: memStatusOf(days), topChannel
+      id: c.id, name: c.name, phone: c.phone, group: c.group, spend, orders,
+      aov: orders ? spend / orders : 0, first: c.first, last: c.last, days,
+      tier, next, nextMin, toNext: next ? Math.max(0, nextMin - spend) : 0,
+      status: memStatusOf(days), topChannel: c.topChannel
     };
   });
+  const data = { members, year, years: base.years, latest: base.latest };
+  memCache.key = year; memCache.data = data;
+  return data;
+}
 
+// ตัวเลขสรุปตามกลุ่มเกณฑ์ที่เลือก (การ์ดระดับ, แถบสัดส่วน, ใกล้เลื่อนระดับ)
+function memView(data) {
+  const members = memState.group === 'all' ? data.members : data.members.filter(m => m.group.id === memState.group);
   const tiers = MEMBERSHIP_TIERS.map(t => {
     const list = members.filter(m => m.tier === t);
     return { tier: t, count: list.length, spend: list.reduce((a, m) => a + m.spend, 0), active: list.filter(m => m.status.id === 'active').length };
   });
   const totalSpend = members.reduce((a, m) => a + m.spend, 0);
-  const nearUpgrade = members
-    .filter(m => m.next && m.spend >= m.next.min * MEMBERSHIP_NEAR_UPGRADE)
-    .sort((a, b) => a.toNext - b.toNext);
-  const data = { members, tiers, totalSpend, latest, nearUpgrade };
-  memCache = { src: rows, data };
-  return data;
+  const nearUpgrade = members.filter(m => m.next && m.spend >= m.nextMin * MEMBERSHIP_NEAR_UPGRADE).sort((a, b) => a.toNext - b.toNext);
+  return { members, tiers, totalSpend, nearUpgrade };
+}
+
+// ช่วงยอดของระดับหนึ่งในกลุ่มเกณฑ์หนึ่ง เช่น "฿5,900 - ฿24,999"
+function memTierRange(tier, group) {
+  const i = MEMBERSHIP_TIERS.indexOf(tier);
+  const above = i > 0 ? MEMBERSHIP_TIERS[i - 1] : null;
+  const min = group.mins[tier.id];
+  if (!above) return `ตั้งแต่ <b>${memMoney(min)}</b> ขึ้นไป`;
+  if (min <= 0) return `ต่ำกว่า <b>${memMoney(group.mins[above.id])}</b>`;
+  return `<b>${memMoney(min)} - ${memMoney(group.mins[above.id] - 1)}</b>`;
 }
 
 function memInjectStyles() {
@@ -135,9 +180,21 @@ function memInjectStyles() {
     .mem-section-head h3 { margin: 0 0 8px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 26px; font-weight: 800; color: #1e293b; }
     .mem-section-head p { margin: 0; font-size: 13px; color: #64748b; line-height: 1.7; }
 
-    .mem-tier-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-bottom: 36px; }
-    @media (max-width: 1200px) { .mem-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .mem-tier-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin-bottom: 36px; }
+    @media (max-width: 1300px) { .mem-tier-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (max-width: 900px) { .mem-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 600px) { .mem-tier-grid { grid-template-columns: 1fr; } }
+    /* ตัวเลือกปี / กลุ่มเกณฑ์ ใต้หัวข้อ "ระดับสมาชิก" */
+    .mem-controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; margin: -8px auto 24px; }
+    .mem-seg { display: inline-flex; background: #fff; border: 1px solid #e2e8f0; border-radius: 999px; padding: 3px; gap: 2px; }
+    .mem-seg button { border: none; background: transparent; color: #64748b; font: inherit; font-size: 12.5px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+    .mem-seg button.active { background: #1e293b; color: #fff; }
+    .mem-controls label { font-size: 12.5px; font-weight: 600; color: #475569; display: inline-flex; align-items: center; gap: 8px; max-width: 100%; }
+    @media (max-width: 600px) { .mem-seg { flex-wrap: wrap; justify-content: center; border-radius: 16px; } .mem-seg button { padding: 6px 11px; } }
+    .mem-tier-band .mem-rule { display: block; }
+    .mem-tier-band .mem-rule small { color: #94a3b8; font-weight: 600; }
+    .mem-group-tag { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; background: #f1f5f9; color: #475569; }
+    .mem-group-tag.kides { background: #fef3c7; color: #92400e; }
     @media (max-width: 600px) { .mem-hero { padding-left: 16px !important; padding-right: 16px !important; } .mem-hero h2 { font-size: 27px; } .mem-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .mem-hero-stat { min-width: 0; padding: 10px 12px; } .mem-hero-stat b { font-size: 19px; } }
     .mem-tier-card { background: #fff; border: 1px solid #eef2f7; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; text-align: center; position: relative; box-shadow: 0 6px 20px rgba(15,23,42,0.05); transition: transform .2s, box-shadow .2s; }
     .mem-tier-card:hover { transform: translateY(-4px); box-shadow: 0 16px 34px rgba(15,23,42,0.10); }
@@ -227,19 +284,20 @@ function renderMembership() {
       <div class="mem-panel"><div class="mem-empty"><i class="fas fa-inbox" style="font-size:28px; display:block; margin-bottom:10px; color:#cbd5e1;"></i>ยังไม่มีข้อมูล หน้านี้ใช้ข้อมูลหลัก (Import data : CRM) ที่นำเข้าไว้</div></div>`;
     return;
   }
-  const data = buildMembershipData();
+  const full = buildMembershipData();
+  const data = memView(full);
   const total = data.members.length;
   const activeCount = data.members.filter(m => m.status.id === 'active').length;
   const avgSpend = total ? data.totalSpend / total : 0;
   const pct = (n, d) => d ? Math.round((n / d) * 100) : 0;
+  const groupName = memState.group === 'all' ? 'ทุกกลุ่ม' : memGroupById(memState.group).name;
 
-  // การ์ดระดับแบบตารางแพ็กเกจ เรียงจากระดับเริ่มต้นไประดับสูงสุด (ซ้ายไปขวา)
+  // การ์ดระดับแบบตารางแพ็กเกจ เรียงจากระดับเริ่มต้นไประดับสูงสุด (ซ้ายไปขวา) - เกณฑ์ยอดแสดงตามกลุ่มที่เลือก
+  // (ทุกกลุ่ม = แสดงทั้ง 2 ชุด)
+  const shownGroups = memState.group === 'all' ? MEMBERSHIP_GROUPS : [memGroupById(memState.group)];
   const tierCards = data.tiers.slice().reverse().map(t => {
     const i = MEMBERSHIP_TIERS.indexOf(t.tier);
-    const above = i > 0 ? MEMBERSHIP_TIERS[i - 1] : null;
-    const rule = t.tier.min > 0
-      ? (above ? `ยอดซื้อสะสม <b>${memMoney(t.tier.min)} - ${memMoney(above.min - 1)}</b>` : `ยอดซื้อสะสมตั้งแต่ <b>${memMoney(t.tier.min)}</b> ขึ้นไป`)
-      : `ยอดซื้อสะสมต่ำกว่า <b>${memMoney(above.min)}</b>`;
+    const rule = shownGroups.map(g => `<span class="mem-rule">${shownGroups.length > 1 ? `<small>${g.name}:</small> ` : 'ยอดซื้อต่อปี '}${memTierRange(t.tier, g)}</span>`).join('');
     const avg = t.count ? t.spend / t.count : 0;
     return `
       <div class="mem-tier-card${memState.tier === t.tier.id ? ' selected' : ''}" style="${memTierVars(t.tier)}">
@@ -249,7 +307,7 @@ function renderMembership() {
           <div class="mem-tier-name">${t.tier.name}</div>
         </div>
         <div class="mem-tier-band"><span>${t.tier.th}</span><span>${rule}</span></div>
-        <div class="mem-tier-price">${t.count.toLocaleString('th-TH')} คน<small>${pct(t.count, total)}% ของสมาชิกทั้งหมด</small></div>
+        <div class="mem-tier-price">${t.count.toLocaleString('th-TH')} คน<small>${pct(t.count, total)}% ของสมาชิกปี ${full.year}</small></div>
         <ul class="mem-tier-list">
           <li><i class="fas fa-check"></i>ยอดขายรวม<b>${memCompact(t.spend)}</b></li>
           <li><i class="fas fa-check"></i>สัดส่วนยอดขาย<b>${pct(t.spend, data.totalSpend)}%</b></li>
@@ -272,8 +330,12 @@ function renderMembership() {
       <div class="mem-up-item">
         <div class="mem-up-name" title="${memEsc(m.name)}">${memEsc(m.name)} <span class="mem-tier-pill" style="${memTierVars(m.tier)} margin-left:6px;">${m.tier.name} → ${m.next.name}</span></div>
         <div class="mem-up-need">อีก ${memMoney(m.toNext)}</div>
-        <div class="mem-up-progress"><div class="bar"><i style="width:${Math.min(100, (m.spend / m.next.min) * 100)}%"></i></div>${memMoney(m.spend)} / ${memMoney(m.next.min)}</div>
+        <div class="mem-up-progress"><div class="bar"><i style="width:${Math.min(100, (m.spend / m.nextMin) * 100)}%"></i></div>${memMoney(m.spend)} / ${memMoney(m.nextMin)} · ${m.group.name}</div>
       </div>`).join('') : '<div class="mem-empty">ยังไม่มีลูกค้าที่ใกล้เลื่อนระดับ</div>';
+
+  const yearSeg = full.years.map(y => `<button type="button" class="${y === full.year ? 'active' : ''}" onclick="memSetYear(${y})">${y}</button>`).join('');
+  const groupSeg = [{ id: 'all', name: 'ทุกกลุ่ม' }].concat(MEMBERSHIP_GROUPS).map(g =>
+    `<button type="button" class="${memState.group === g.id ? 'active' : ''}" onclick="memSetGroup('${g.id}')">${g.name}</button>`).join('');
 
   const tierChips = [{ id: 'all', name: 'ทั้งหมด' }].concat(MEMBERSHIP_TIERS).map(t =>
     `<button type="button" class="mem-chip${memState.tier === t.id ? ' active' : ''}" onclick="memSetTier('${t.id}')">${t.name}</button>`).join('');
@@ -281,15 +343,20 @@ function renderMembership() {
   container.innerHTML = `
     ${memHeroHtml(`
       <div class="mem-hero-stats">
-        <div class="mem-hero-stat"><span>สมาชิกทั้งหมด</span><b>${total.toLocaleString('th-TH')}<small>คน</small></b></div>
+        <div class="mem-hero-stat"><span>สมาชิกปี ${full.year} (${groupName})</span><b>${total.toLocaleString('th-TH')}<small>คน</small></b></div>
         <div class="mem-hero-stat"><span>Active (90 วัน)</span><b>${activeCount.toLocaleString('th-TH')}<small>${pct(activeCount, total)}%</small></b></div>
-        <div class="mem-hero-stat"><span>ยอดซื้อสะสม</span><b>${memCompact(data.totalSpend)}</b></div>
+        <div class="mem-hero-stat"><span>ยอดซื้อปี ${full.year}</span><b>${memCompact(data.totalSpend)}</b></div>
         <div class="mem-hero-stat"><span>ยอดเฉลี่ยต่อสมาชิก</span><b>${memCompact(avgSpend)}</b></div>
       </div>`)}
 
     <div class="mem-section-head">
       <h3>ระดับสมาชิก</h3>
-      <p>ลูกค้าแต่ละคนได้ระดับตามยอดซื้อสะสมทุกปี ยิ่งซื้อมากระดับยิ่งสูง · ข้อมูลถึง ${memDateText(data.latest)}</p>
+      <p>ลูกค้าแต่ละคนได้ระดับตามยอดซื้อสะสมของปีที่เลือก ตามเกณฑ์ Customer Tier ของกลุ่ม Holista + CRM หรือ Kides
+        (ลูกค้าที่ออเดอร์ส่วนใหญ่มาจาก ${MEMBERSHIP_KIDES_SUBCHANNELS.join(' / ')}) · ข้อมูลถึง ${memDateText(full.latest)}</p>
+    </div>
+    <div class="mem-controls">
+      <label>ปี <span class="mem-seg">${yearSeg}</span></label>
+      <label>เกณฑ์ <span class="mem-seg">${groupSeg}</span></label>
     </div>
 
     <div class="mem-tier-grid">${tierCards}</div>
@@ -301,11 +368,11 @@ function renderMembership() {
         <div class="mem-mix-row"><div class="mem-mix-label"><span>จำนวนสมาชิก</span><span>${total.toLocaleString('th-TH')} คน</span></div>${mixBar('count')}</div>
         <div class="mem-mix-row"><div class="mem-mix-label"><span>ยอดขาย</span><span>${memMoney(data.totalSpend)}</span></div>${mixBar('spend')}</div>
         <div class="mem-legend">${MEMBERSHIP_TIERS.map(t => `<span><i style="background:${t.color}"></i>${t.name}</span>`).join('')}</div>
-        <div class="mem-insight"><i class="fas fa-lightbulb" style="color:#d95f1d; margin-right:6px;"></i>สมาชิก <b>Platinum + Gold</b> มี <b>${pct(topCount, total)}%</b> ของสมาชิกทั้งหมด แต่สร้างยอดขาย <b>${pct(topSpend, data.totalSpend)}%</b></div>
+        <div class="mem-insight"><i class="fas fa-lightbulb" style="color:#d95f1d; margin-right:6px;"></i>สมาชิก <b>Diamond + Platinum</b> มี <b>${pct(topCount, total)}%</b> ของสมาชิกทั้งหมด แต่สร้างยอดขาย <b>${pct(topSpend, data.totalSpend)}%</b></div>
       </div>
       <div class="mem-panel">
         <div class="mem-panel-title">ใกล้เลื่อนระดับ</div>
-        <p class="mem-panel-sub">ยอดสะสมถึง ${Math.round(MEMBERSHIP_NEAR_UPGRADE * 100)}% ของเกณฑ์ระดับถัดไปแล้ว (${data.nearUpgrade.length.toLocaleString('th-TH')} คน) เหมาะกับการกระตุ้นให้ซื้อเพิ่ม</p>
+        <p class="mem-panel-sub">ยอดซื้อปี ${full.year} ถึง ${Math.round(MEMBERSHIP_NEAR_UPGRADE * 100)}% ของเกณฑ์ระดับถัดไปแล้ว (${data.nearUpgrade.length.toLocaleString('th-TH')} คน) เหมาะกับการกระตุ้นให้ซื้อเพิ่ม</p>
         <div class="mem-up-list">${upList}</div>
       </div>
     </div>
@@ -317,7 +384,7 @@ function renderMembership() {
           <div class="mem-search"><i class="fas fa-magnifying-glass"></i><input id="mem-search" type="search" placeholder="ค้นหาชื่อหรือเบอร์โทร" value="${memEsc(memState.search)}" oninput="memSetSearch(this.value)" aria-label="ค้นหาสมาชิก"></div>
           ${tierChips}
           <select class="mem-select" onchange="memSetSort(this.value)" aria-label="เรียงตาม">
-            <option value="spend"${memState.sort === 'spend' ? ' selected' : ''}>เรียง: ยอดซื้อสะสม</option>
+            <option value="spend"${memState.sort === 'spend' ? ' selected' : ''}>เรียง: ยอดซื้อปีนี้</option>
             <option value="orders"${memState.sort === 'orders' ? ' selected' : ''}>เรียง: จำนวนออเดอร์</option>
             <option value="recent"${memState.sort === 'recent' ? ' selected' : ''}>เรียง: ซื้อล่าสุด</option>
             <option value="next"${memState.sort === 'next' ? ' selected' : ''}>เรียง: ใกล้เลื่อนระดับ</option>
@@ -325,12 +392,12 @@ function renderMembership() {
         </div>
       </div>
       <div class="mem-table-wrap"><table class="mem-table">
-        <thead><tr><th>ลูกค้า</th><th>ระดับ</th><th class="num">ยอดซื้อสะสม</th><th class="num">ออเดอร์</th><th class="num">ยอดต่อบิล</th><th>ซื้อล่าสุด</th><th>สถานะ</th><th>ช่องทางหลัก</th><th>ระดับถัดไป</th></tr></thead>
+        <thead><tr><th>ลูกค้า</th><th>ระดับ</th><th>เกณฑ์</th><th class="num">ยอดซื้อปี ${full.year}</th><th class="num">ออเดอร์</th><th class="num">ยอดต่อบิล</th><th>ซื้อล่าสุด</th><th>สถานะ</th><th>ช่องทางหลัก</th><th>ระดับถัดไป</th></tr></thead>
         <tbody id="mem-tbody"></tbody>
       </table></div>
       <div class="mem-pager" id="mem-pager"></div>
     </div>
-    <p class="mem-note"><i class="fas fa-circle-info"></i><span>ระดับคิดจากยอดซื้อสะสมทุกปีในข้อมูลหลักที่นำเข้า · สถานะ Active / เสี่ยงหาย / ไม่เคลื่อนไหว นับจากวันที่ซื้อล่าสุดเทียบกับวันที่ล่าสุดในข้อมูล (${memDateText(data.latest)}) · เบอร์โทรแสดงแบบปิดบางส่วน</span></p>
+    <p class="mem-note"><i class="fas fa-circle-info"></i><span>ระดับคิดจากยอดซื้อของปีที่เลือกในข้อมูลหลักที่นำเข้า นับเฉพาะลูกค้าที่ซื้อในปีนั้น · ออเดอร์และยอดต่อบิลเป็นของปีที่เลือก · สถานะ Active / เสี่ยงหาย / ไม่เคลื่อนไหว นับจากวันที่ซื้อล่าสุดเทียบกับวันที่ล่าสุดในข้อมูล (${memDateText(full.latest)}) · เบอร์โทรแสดงแบบปิดบางส่วน</span></p>
   `;
   memRenderTable();
 }
@@ -367,7 +434,7 @@ function memShowTier(id) {
 }
 
 function memFilteredMembers() {
-  const data = buildMembershipData();
+  const data = memView(buildMembershipData());
   const q = memState.search.trim().toLowerCase();
   const qDigits = q.replace(/\D/g, '');
   let list = data.members.filter(m => {
@@ -397,6 +464,7 @@ function memRenderTable() {
     <tr>
       <td><div class="mem-cust"><div class="mem-avatar" style="${memTierVars(m.tier)}">${memEsc(m.name.trim().charAt(0) || '?')}</div><div><div class="mem-cust-name" title="${memEsc(m.name)}">${memEsc(m.name)}</div><div class="mem-cust-phone">${memEsc(memMaskPhone(m.phone))}</div></div></div></td>
       <td><span class="mem-tier-pill" style="${memTierVars(m.tier)}"><i class="fas ${m.tier.icon}"></i>${m.tier.name}</span></td>
+      <td><span class="mem-group-tag${m.group.id === 'kides' ? ' kides' : ''}">${m.group.name}</span></td>
       <td class="num"><b>${memMoney(m.spend)}</b></td>
       <td class="num">${m.orders.toLocaleString('th-TH')}</td>
       <td class="num">${memMoney(m.aov)}</td>
@@ -404,7 +472,7 @@ function memRenderTable() {
       <td><span class="mem-status" style="color:${m.status.color}; background:${m.status.bg};" title="${m.status.th}"><i class="fas ${m.status.icon}"></i>${m.status.label}</span></td>
       <td>${memEsc(m.topChannel)}</td>
       <td class="mem-next">${m.next ? 'อีก ' + memMoney(m.toNext) + ' → ' + m.next.name : 'ระดับสูงสุด'}</td>
-    </tr>`).join('') : '<tr><td colspan="9"><div class="mem-empty">ไม่พบสมาชิกตามที่ค้นหา</div></td></tr>';
+    </tr>`).join('') : '<tr><td colspan="10"><div class="mem-empty">ไม่พบสมาชิกตามที่ค้นหา</div></td></tr>';
   const countEl = document.getElementById('mem-count');
   if (countEl) countEl.textContent = list.length.toLocaleString('th-TH') + ' คน';
   const pager = document.getElementById('mem-pager');
@@ -421,6 +489,8 @@ function memSetTier(id) {
   memState.page = 1;
   renderMembership();
 }
+function memSetGroup(id) { memState.group = id; memState.tier = 'all'; memState.page = 1; renderMembership(); }
+function memSetYear(y) { memState.year = Number(y); memState.page = 1; renderMembership(); }
 function memSetSearch(v) { memState.search = v; memState.page = 1; memRenderTable(); }
 function memSetSort(v) { memState.sort = v; memState.page = 1; memRenderTable(); }
 function memSetPage(p) { memState.page = p; memRenderTable(); }
@@ -431,7 +501,9 @@ function getMembershipExportRows() {
     'ลูกค้า': m.name,
     'เบอร์โทร': m.phone,
     'ระดับ': m.tier.name,
-    'ยอดซื้อสะสม': Math.round(m.spend * 100) / 100,
+    'เกณฑ์': m.group.name,
+    'ปี': memState.year,
+    'ยอดซื้อปีนี้': Math.round(m.spend * 100) / 100,
     'ออเดอร์': m.orders,
     'ยอดต่อบิล': Math.round(m.aov * 100) / 100,
     'ซื้อครั้งแรก': memDateText(m.first),
@@ -445,4 +517,4 @@ function getMembershipExportRows() {
 
 window.renderMembership = renderMembership;
 window.getMembershipExportRows = getMembershipExportRows;
-window.memSetTier = memSetTier; window.memShowTier = memShowTier; window.memSetSearch = memSetSearch; window.memSetSort = memSetSort; window.memSetPage = memSetPage;
+window.memSetTier = memSetTier; window.memShowTier = memShowTier; window.memSetSearch = memSetSearch; window.memSetSort = memSetSort; window.memSetPage = memSetPage; window.memSetGroup = memSetGroup; window.memSetYear = memSetYear;
