@@ -324,9 +324,11 @@ function retInjectStyles() {
     .ret-panel h3 { font-size:15px; margin:0 0 4px; font-weight:700; color:#1e293b; }
     .ret-hint { font-size:11.5px; color:#94a3b8; margin-bottom:14px; }
     .ret-full { grid-column:1/-1; }
-    .ret-grid2 { display:grid; grid-template-columns:1.3fr 1fr; gap:18px; }
-    .ret-grid2b { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
-    @media (max-width:1024px) { .ret-grid2, .ret-grid2b { grid-template-columns:1fr; } }
+    .ret-grid2 { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:18px; }
+    .ret-grid2b { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; }
+    .ret-panel, .ret-grid2 > *, .ret-grid2b > * { min-width:0; }
+    @media (max-width:600px) { .ret-panel { padding:16px; } }
+    @media (max-width:1024px) { .ret-grid2, .ret-grid2b { grid-template-columns:minmax(0,1fr); } }
     .ret-scroll { overflow-x:auto; }
 
     .ret-insight { border-left:5px solid #d95f1d; background:#fdf8f3; }

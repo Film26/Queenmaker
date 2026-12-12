@@ -95,6 +95,12 @@
     .tabs-container { margin-bottom: 20px; display: flex; gap: 10px; }
     .tab-btn { background-color: #fff; border: 1px solid #ddd; padding: 10px 20px; border-radius: 8px; font-weight: 600; cursor: pointer; color: #555; }
     .tab-btn.active { background-color: #1e293b; border-color: #1e293b; color: #ffffff; }
+    /* มือถือ/แท็บเล็ตแคบ: แถบแท็บเลื่อนซ้าย-ขวาได้ ไม่ดันทั้งหน้าให้กว้างเกินจอ */
+    @media (max-width: 700px) {
+      .tabs-container { overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin-left: -4px; margin-right: -4px; padding: 2px 4px 4px; }
+      .tabs-container::-webkit-scrollbar { display: none; }
+      .tab-btn { flex: 0 0 auto; white-space: nowrap; padding: 9px 16px; }
+    }
 
     /* Overview: การ์ดสรุป 2 แถว - ภาพรวมทั้งหมด (ทุกปี, ไม่ผูกกับ Filter) / สรุปปีล่าสุด (YTD, ผูกกับ Filter ที่เลือก) */
     .overview-section-title { font-size: 15px; font-weight: 700; color: #1e293b; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
@@ -147,6 +153,9 @@
       .overview-stat-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
     }
     @media (max-width: 520px) { .overview-stat-row { grid-template-columns: 1fr; } .ov-hello h1 { font-size: 24px; } }
+    /* ขอบซ้าย-ขวา: แท็บเล็ตลดลง มือถือเหลือแคบ ๆ ให้เนื้อหาได้พื้นที่เต็ม */
+    @media (max-width: 1024px) { .dashboard-content { padding: 24px 24px 48px; } .top-bar { padding: 16px 24px !important; } }
+    @media (max-width: 600px) { .dashboard-content { padding: 16px 14px 40px; } .top-bar { padding: 12px 14px !important; } .chart-box { padding: 16px !important; } }
     @media (max-width: 1100px) { .charts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .charts-grid > .grid-span-3, .charts-grid > .grid-span-4 { grid-column: 1 / -1; } }
     @media (max-width: 700px) {
       .charts-grid { grid-template-columns: minmax(0, 1fr); }
@@ -3476,9 +3485,9 @@
   <script src="ai-analytics.js?v=3"></script>
   <script src="insighthub-api.js?v=1"></script>
   <script src="insighthub.js?v=16"></script>
-  <script src="retention.js?v=2"></script>
+  <script src="retention.js?v=3"></script>
   <script src="kpisetting.js?v=3"></script>
-  <script src="membership.js?v=3"></script>
+  <script src="membership.js?v=4"></script>
   <script src="api-client.js?v=2"></script>
   <script src="settings.js?v=6"></script>
 </body>

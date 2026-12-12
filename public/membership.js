@@ -136,6 +136,7 @@ function memInjectStyles() {
     .mem-tier-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; margin-bottom: 36px; }
     @media (max-width: 1200px) { .mem-tier-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 600px) { .mem-tier-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) { .mem-hero { padding-left: 16px !important; padding-right: 16px !important; } .mem-hero h2 { font-size: 27px; } .mem-hero-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .mem-hero-stat { min-width: 0; padding: 10px 12px; } .mem-hero-stat b { font-size: 19px; } }
     .mem-tier-card { background: #fff; border: 1px solid #eef2f7; border-radius: 20px; overflow: hidden; display: flex; flex-direction: column; text-align: center; position: relative; box-shadow: 0 6px 20px rgba(15,23,42,0.05); transition: transform .2s, box-shadow .2s; }
     .mem-tier-card:hover { transform: translateY(-4px); box-shadow: 0 16px 34px rgba(15,23,42,0.10); }
     .mem-tier-card.selected { box-shadow: 0 0 0 2px var(--tier), 0 16px 34px rgba(15,23,42,0.10); }
