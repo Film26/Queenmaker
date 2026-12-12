@@ -122,6 +122,8 @@ function memInjectStyles() {
     .mem-hero h2 { margin: 0; font-family: 'Outfit', 'Inter', sans-serif; font-size: 34px; font-weight: 800; color: #1e293b; letter-spacing: 0.2px; }
     .mem-crumb { margin-top: 8px; font-size: 12.5px; color: #64748b; }
     .mem-crumb a { color: #1e293b; font-weight: 600; text-decoration: none; cursor: pointer; }
+    .mem-export-btn { position: relative; z-index: 1; margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border: none; border-radius: 999px; background: #1e293b; color: #fff; font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 6px 16px rgba(15,23,42,0.18); }
+    .mem-export-btn:hover { background: #334155; }
     .mem-crumb b { color: #d95f1d; font-weight: 600; }
     .mem-hero-stats { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 24px; position: relative; z-index: 1; }
     .mem-hero-stat { background: rgba(255,255,255,0.85); border: 1px solid rgba(255,255,255,0.9); border-radius: 16px; padding: 12px 20px; min-width: 150px; box-shadow: 0 4px 14px rgba(15,23,42,0.05); }
@@ -333,6 +335,13 @@ function renderMembership() {
   memRenderTable();
 }
 
+// เปิดจากเมนู MEMBERSHIP = แท็บแยก (dashboard.html?view=membership) แสดงหน้านี้หน้าเดียว ไม่มีเมนูด้านซ้าย
+// จึงต้องมีลิงก์กลับ Dashboard และปุ่ม Export ของตัวเอง (เฉพาะ Role ที่ Export ได้ - EXPORT_ROLES)
+function memStandalone() { return document.documentElement.classList.contains('membership-only'); }
+function memCanExport() {
+  return memStandalone() && typeof EXPORT_ROLES !== 'undefined' && !!window.currentUser && EXPORT_ROLES.indexOf(window.currentUser.role) !== -1;
+}
+
 // หัวหน้าเพจ (ใช้ทั้งตอนมีข้อมูลและยังไม่มีข้อมูล) - extra = ส่วนที่ต่อท้ายใต้ชื่อหน้า เช่นตัวเลขสรุป
 function memHeroHtml(extra) {
   return `
@@ -343,7 +352,8 @@ function memHeroHtml(extra) {
       <i class="fas fa-heart mem-hero-deco" style="bottom:40px; right:20%; font-size:16px; color:#8b5cf6;"></i>
       <div class="mem-hero-icon"><i class="fas fa-user-tag"></i></div>
       <h2>Membership Levels</h2>
-      <div class="mem-crumb"><a onclick="switchTab('overview')">CRM Dashboard</a> / <b>Membership</b></div>
+      <div class="mem-crumb"><a ${memStandalone() ? 'href="/dashboard.html"' : 'onclick="switchTab(\'overview\')"'}>CRM Dashboard</a> / <b>Membership</b></div>
+      ${memCanExport() ? '<button type="button" class="mem-export-btn" onclick="exportCurrentView()"><i class="fas fa-file-export"></i> Export รายชื่อสมาชิก</button>' : ''}
       ${extra}
     </div>`;
 }

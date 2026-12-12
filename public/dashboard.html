@@ -4,13 +4,20 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <!--<title>QueenMaker CRM — Dashboard</title>  -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // dashboard.html?view=membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่) = แสดงหน้า Membership หน้าเดียว ไม่มีเมนู/แท็บ/Filter ของ Dashboard
+    if (new URLSearchParams(location.search).get('view') === 'membership') document.documentElement.classList.add('membership-only');
+  </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     /* Filter Styles */
     .filters-bar { display: flex; align-items: center; gap: 15px; margin-bottom: 25px; flex-wrap: wrap;}
     .filter-dropdown { position: relative; display: inline-block; }
-    .filter-btn-new { background-color: rgba(255,255,255,0.9); border: 1px solid rgba(226,232,240,0.9); padding: 8px 15px; font-weight: 500; cursor: pointer; color: #333; border-radius: 12px; font-size: 13px; display: flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(15,23,42,0.05);}
+    .filter-btn-new { background-color: #fff; border: 1px solid #ddd; padding: 8px 15px; font-weight: 500; cursor: pointer; color: #333; border-radius: 8px; font-size: 13px; display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.02);}
     .filter-btn-new:hover { background-color: #f9f9f9; }
     .filter-btn-new.active { background-color: #1e293b; border-color: #1e293b; color: #fff; }
     .filter-content { display: none; position: absolute; background-color: #fff; min-width: 160px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); z-index: 100; border-radius: 8px; padding: 5px 0; max-height: 300px; overflow-y: auto; border: 1px solid #eee; margin-top: 5px;}
@@ -26,8 +33,7 @@
     body { overflow-x: hidden; }
     /* flex-shrink: 0 - .main-content เป็น flex column สูงเท่าจอ ถ้าปล่อยให้หดตัว เนื้อหาจะล้นออกนอกกล่อง แล้ว Footer ไปต่อท้าย
        กล่องที่ถูกบีบ (ลอยทับกลางหน้า) แทนที่จะอยู่ท้ายเนื้อหาจริง */
-    .dashboard-content { padding: 30px 40px 60px 40px; min-height: 100vh; flex-shrink: 0;
-      background: radial-gradient(1100px 520px at 85% -5%, rgba(217,95,29,0.10), rgba(217,95,29,0) 60%), radial-gradient(900px 520px at 0% 30%, rgba(56,189,248,0.08), rgba(56,189,248,0) 60%), #f7f6f2; }
+    .dashboard-content { padding: 30px 40px 60px 40px; background-color: #fbf9f4; min-height: 100vh; flex-shrink: 0; }
 
     .site-footer { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding: 18px 40px; background: #1e293b; color: #cbd5e1; font-size: 12.5px; }
     .site-footer-brand { display: flex; align-items: center; gap: 8px; font-family: 'Outfit', 'Inter', sans-serif; font-size: 14px; font-weight: 600; color: #fff; }
@@ -69,10 +75,10 @@
     .kpi-change-new.neutral { color: #6c757d; background: rgba(108,117,125,0.1); }
 
     .chart-box {
-      background: rgba(255,255,255,0.86); border-radius: 20px; padding: 20px 22px 16px; border: 1px solid rgba(255,255,255,0.95); box-shadow: 0 8px 26px rgba(15,23,42,0.06); backdrop-filter: blur(6px);
+      background: #fff; border-radius: 16px; padding: 20px 22px 16px; border: 1px solid #eef2f7; box-shadow: 0 1px 2px rgba(15,23,42,0.04), 0 6px 18px rgba(15,23,42,0.04);
       display: flex; flex-direction: column; height: 360px; transition: box-shadow .2s;
     }
-    .chart-box:hover { box-shadow: 0 14px 34px rgba(15,23,42,0.10); }
+    .chart-box:hover { box-shadow: 0 1px 2px rgba(15,23,42,0.05), 0 10px 28px rgba(15,23,42,0.08); }
     /* หัวกราฟชิดซ้าย มีขีดสีส้มนำหน้า (ธีมเดิม) อ่านไล่ทีละการ์ดได้ง่ายกว่าตัวกลาง */
     .chart-title { font-size: 14.5px; font-weight: 700; color: #1e293b; margin-bottom: 14px; text-align: left; display: flex; align-items: center; gap: 8px; }
     .chart-title::before { content: ''; width: 4px; height: 16px; border-radius: 2px; background: #d95f1d; flex-shrink: 0; }
@@ -87,7 +93,7 @@
 
     .chart-view-mode-row { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 4px 0 16px; }
     .chart-view-mode-label { font-size: 13px; font-weight: 600; color: #555; }
-    .chart-view-mode-toggle { display: inline-flex; background: rgba(255,255,255,0.85); border-radius: 20px; padding: 3px; gap: 2px; box-shadow: 0 4px 14px rgba(15,23,42,0.06); }
+    .chart-view-mode-toggle { display: inline-flex; background: #f1f5f9; border-radius: 20px; padding: 3px; gap: 2px; }
     .chart-view-mode-btn { font-size: 12.5px; font-weight: 700; padding: 6px 18px; border-radius: 18px; border: none; background: transparent; color: #64748b; cursor: pointer; transition: background .15s, color .15s; }
     .chart-view-mode-btn.active { background: #1e293b; color: #fff; }
     .chart-view-year-select { font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 18px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; }
@@ -106,34 +112,17 @@
     .overview-section-title { font-size: 15px; font-weight: 700; color: #1e293b; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
     .overview-section-title i { color: #d95f1d; font-size: 13px; }
 
-    /* ===== Overview: การ์ดโปร่ง พื้นไล่สีอ่อน เงานุ่ม (แนว glass dashboard) ธีมสีเดิมกรมท่า/ส้ม ===== */
-    #view-overview { position: relative; }
-    .ov-hello { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin: 4px 2px 22px; }
-    .ov-hello h1 { margin: 0; font-family: 'Outfit', 'Inter', sans-serif; font-size: 30px; font-weight: 800; color: #1e293b; letter-spacing: 0.2px; }
-    .ov-hello p { margin: 6px 0 0; font-size: 13px; color: #64748b; }
-    .ov-hello-date { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,0.8); border: 1px solid rgba(255,255,255,0.9); border-radius: 999px; padding: 8px 16px; font-size: 12.5px; font-weight: 600; color: #475569; box-shadow: 0 4px 14px rgba(15,23,42,0.05); }
-    .ov-hello-date i { color: #d95f1d; }
-    .ov-section-title { margin-right: auto; display: flex; align-items: baseline; gap: 10px; font-family: 'Outfit', 'Inter', sans-serif; font-size: 18px; font-weight: 800; color: #1e293b; }
-    .ov-section-title i { color: #d95f1d; font-size: 15px; }
-    .ov-section-title span { font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 500; color: #94a3b8; }
-    .ov-ring { grid-row: 1 / span 4; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; align-self: center;
-      background: conic-gradient(from 210deg, var(--c) 0 72%, color-mix(in srgb, var(--c) 14%, #fff) 72% 100%); }
-    .ov-ring i { width: 38px; height: 38px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: var(--c); font-size: 14px; box-shadow: 0 2px 6px rgba(15,23,42,0.06); }
-    .overview-stat-card { background: transparent; padding: 0; margin-bottom: 26px; }
+    .overview-stat-card { background: #fff; border-radius: 16px; padding: 24px 28px; box-shadow: 0 4px 15px rgba(0,0,0,0.03); margin-bottom: 20px; }
     .overview-stat-card-title {
       font-size: 15px; font-weight: 700; color: #1e293b; display: flex; align-items: center; gap: 8px;
       margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px solid #f0ece4;
     }
     .overview-stat-card-title i { color: #d95f1d; }
-    .overview-stat-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 14px; }
-    .overview-stat-cell { display: grid; grid-template-columns: 48px minmax(0, 1fr); column-gap: 12px; align-content: center; text-align: left;
-      background: rgba(255,255,255,0.82); border: 1px solid rgba(255,255,255,0.95); border-radius: 18px; padding: 16px 16px;
-      box-shadow: 0 8px 24px rgba(15,23,42,0.06); backdrop-filter: blur(6px); transition: transform .2s, box-shadow .2s; min-width: 0; }
-    .overview-stat-cell:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(15,23,42,0.09); }
-    .overview-stat-cell > :not(.ov-ring) { grid-column: 2; min-width: 0; }
-    .overview-stat-label { font-size: 11.5px; color: #64748b; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .overview-stat-value { font-family: 'Outfit', 'Inter', sans-serif; font-size: 22px; font-weight: 800; color: #1e293b; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .overview-stat-cell .kpi-change-new { margin-top: 6px !important; }
+    .overview-stat-row { display: grid; grid-template-columns: repeat(7, 1fr); }
+    .overview-stat-cell { text-align: center; padding: 2px 8px; border-left: 1px solid #f0ece4; }
+    .overview-stat-cell:first-child { border-left: none; }
+    .overview-stat-label { font-size: 12px; color: #8a8577; margin-bottom: 8px; }
+    .overview-stat-value { font-size: 21px; font-weight: 800; color: #1e293b; }
     .overview-stat-target {
       font-size: 10.5px; font-weight: 800; margin-top: 6px; display: inline-flex; align-items: center; gap: 3px;
       padding: 2px 8px; border-radius: 10px;
@@ -141,18 +130,15 @@
     .overview-stat-target.up { color: #198754; background: rgba(25,135,84,0.1); }
     .overview-stat-target.down { color: #dc3545; background: rgba(220,53,69,0.1); }
     .overview-stat-target.neutral { color: #6c757d; background: rgba(108,117,125,0.1); }
-    /* 7 การ์ด: จอกลาง 4 + 3 (แถวล่าง 3 ใบยืดเต็มแถว ไม่เหลือช่องว่าง) จอเล็ก 2 คอลัมน์ ใบสุดท้ายเต็มแถว */
-    @media (max-width: 1500px) {
-      .overview-stat-row { grid-template-columns: repeat(12, minmax(0, 1fr)); }
-      .overview-stat-cell { grid-column: span 3; }
-      .overview-stat-cell:nth-child(n+5) { grid-column: span 4; }
-    }
-    @media (max-width: 900px) {
+    @media (max-width: 1100px) { .overview-stat-row { grid-template-columns: repeat(3, 1fr); row-gap: 16px; } .overview-stat-cell:nth-child(3n+1) { border-left: none; } }
+    /* มือถือ: 2 ช่องต่อแถว (เส้นคั่นเฉพาะช่องขวา) การ์ดลด padding ให้ตัวเลขไม่ล้น */
+    @media (max-width: 600px) {
+      .overview-stat-card { padding: 18px 14px; }
       .overview-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .overview-stat-cell, .overview-stat-cell:nth-child(n+5) { grid-column: auto; }
-      .overview-stat-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      .overview-stat-cell, .overview-stat-cell:nth-child(3n+1) { border-left: 1px solid #f0ece4; }
+      .overview-stat-cell:nth-child(odd) { border-left: none; }
+      .overview-stat-value { font-size: 19px; }
     }
-    @media (max-width: 520px) { .overview-stat-row { grid-template-columns: 1fr; } .ov-hello h1 { font-size: 24px; } }
     /* ขอบซ้าย-ขวา: แท็บเล็ตลดลง มือถือเหลือแคบ ๆ ให้เนื้อหาได้พื้นที่เต็ม */
     @media (max-width: 1024px) { .dashboard-content { padding: 24px 24px 48px; } .top-bar { padding: 16px 24px !important; } }
     @media (max-width: 600px) { .dashboard-content { padding: 16px 14px 40px; } .top-bar { padding: 12px 14px !important; } .chart-box { padding: 16px !important; } }
@@ -160,10 +146,18 @@
     @media (max-width: 700px) {
       .charts-grid { grid-template-columns: minmax(0, 1fr); }
       .charts-grid > [class*="grid-span-"] { grid-column: auto; }
-      .chart-view-mode-row { flex-wrap: wrap; justify-content: flex-start; }
-      .ov-section-title { flex-basis: 100%; flex-wrap: wrap; row-gap: 2px; }
-      .ov-section-title span { flex-basis: 100%; }
+      .chart-view-mode-row { flex-wrap: wrap; }
     }
+
+    /* ฟอนต์หน้า Overview: Bai Jamjuree เป็นข้อความทั่วไป, Chakra Petch เป็นหัวข้อและตัวเลข (กราฟใช้ OV_FONT/OV_FONT_NUM) */
+    #view-overview, #view-overview button, #view-overview select { font-family: 'Bai Jamjuree', 'Inter', sans-serif; }
+    #view-overview .overview-stat-value, #view-overview .overview-stat-card-title, #view-overview .chart-title,
+    #view-overview .chart-view-mode-btn, #view-overview .kpi-change-new, #view-overview .overview-stat-target { font-family: 'Chakra Petch', 'Inter', sans-serif; }
+    #view-overview .overview-stat-value { font-weight: 700; letter-spacing: 0.2px; }
+
+    .membership-only .sidebar, .membership-only .sidebar-overlay, .membership-only .top-bar { display: none !important; }
+    .membership-only .dashboard-content > *:not(#view-membership) { display: none !important; }
+    .membership-only #view-membership { padding: 0 !important; max-width: 1280px; margin: 0 auto; }
 
     /* ป๊อปอัพนำเข้าข้อมูลตอนเข้าระบบ */
     .import-popup-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(15,23,42,0.45); backdrop-filter: blur(3px); }
@@ -344,50 +338,36 @@
             <i class="fas fa-inbox" style="font-size:32px; display:block; margin-bottom:12px; color:#ccc;"></i>
             <span id="overview-empty-text">ไม่พบข้อมูลตามเงื่อนไข Filter ที่เลือก กรุณาปรับ Filter หรือตรวจสอบข้อมูลที่ Import เข้ามา</span>
           </div>
-          <div class="ov-hello">
-            <div>
-              <h1>สวัสดี, <span id="ov-hello-name">ผู้ใช้งาน</span>!</h1>
-              <p>ติดตามลูกค้า ยอดขาย และการกลับมาซื้อซ้ำ ได้ในหน้าเดียว</p>
-            </div>
-            <div class="ov-hello-date"><i class="far fa-calendar"></i><span id="ov-hello-date"></span></div>
-          </div>
           <div class="overview-cards-wrap">
             <div class="overview-stat-card">
               <div class="overview-stat-card-title"><i class="fas fa-chart-pie"></i> ภาพรวมทั้งหมด (ทุกปี)</div>
               <div class="overview-stat-row">
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#d95f1d;"><i class="fas fa-users"></i></div>
                   <div class="overview-stat-label">ลูกค้าทั้งหมด</div>
                   <div class="overview-stat-value" id="val-all-total-cust">0</div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-all-total-cust" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#1e293b;"><i class="fas fa-receipt"></i></div>
                   <div class="overview-stat-label">ออเดอร์ทั้งหมด</div>
                   <div class="overview-stat-value" id="val-all-total-orders">0</div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#16a34a;"><i class="fas fa-sack-dollar"></i></div>
                   <div class="overview-stat-label">ยอดขายรวม</div>
                   <div class="overview-stat-value" id="val-all-sales">฿0</div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#0ea5e9;"><i class="fas fa-cart-shopping"></i></div>
                   <div class="overview-stat-label">AOV (ยอด/ออเดอร์)</div>
                   <div class="overview-stat-value" id="val-all-aov">฿0</div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#8b5cf6;"><i class="fas fa-user-tag"></i></div>
                   <div class="overview-stat-label">SPH (ยอด/หัว)</div>
                   <div class="overview-stat-value" id="val-all-sph">฿0</div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#f59e0b;"><i class="fas fa-rotate"></i></div>
                   <div class="overview-stat-label">Repeat (ครั้ง/หัว)</div>
                   <div class="overview-stat-value" id="val-all-repeat">0.00</div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#f43f5e;"><i class="fas fa-heart"></i></div>
                   <div class="overview-stat-label">Repeat Rate %</div>
                   <div class="overview-stat-value" id="val-all-repeat-rate">0%</div>
                 </div>
@@ -398,48 +378,41 @@
               <div class="overview-stat-card-title"><i class="fas fa-calendar-check"></i> <span id="ytd-card-title">สรุปปีล่าสุด (YTD <span id="ytd-year-label">-</span>)</span></div>
               <div class="overview-stat-row">
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#d95f1d;"><i class="fas fa-user-plus"></i></div>
                   <div class="overview-stat-label" id="lbl-ytd-new">ลูกค้าใหม่ปีนี้</div>
                   <div class="overview-stat-value" id="val-ytd-new">0</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-new" style="margin-top:6px;">-</span></div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-ytd-new" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#1e293b;"><i class="fas fa-receipt"></i></div>
                   <div class="overview-stat-label" id="lbl-ytd-orders">ออเดอร์ YTD</div>
                   <div class="overview-stat-value" id="val-ytd-orders">0</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-orders" style="margin-top:6px;">-</span></div>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#16a34a;"><i class="fas fa-sack-dollar"></i></div>
                   <div class="overview-stat-label" id="lbl-ytd-sales">ยอดขาย YTD</div>
                   <div class="overview-stat-value" id="val-ytd-sales">฿0</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-sales" style="margin-top:6px;">-</span></div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-ytd-sales" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#0ea5e9;"><i class="fas fa-cart-shopping"></i></div>
                   <div class="overview-stat-label" id="lbl-ytd-aov">AOV YTD</div>
                   <div class="overview-stat-value" id="val-ytd-aov">฿0</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-aov" style="margin-top:6px;">-</span></div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-ytd-aov" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#8b5cf6;"><i class="fas fa-user-tag"></i></div>
                   <div class="overview-stat-label" id="lbl-ytd-sph">SPH YTD</div>
                   <div class="overview-stat-value" id="val-ytd-sph">฿0</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-sph" style="margin-top:6px;">-</span></div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-ytd-sph" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#f59e0b;"><i class="fas fa-rotate"></i></div>
                   <div class="overview-stat-label">Repeat (ครั้ง/หัว)</div>
                   <div class="overview-stat-value" id="val-ytd-repeat">0.00</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-repeat" style="margin-top:6px;">-</span></div>
                   <span class="overview-stat-target kpi-target-badge" id="kpi-target-ytd-repeat" style="display:none;" title="เทียบกับเป้าหมายจากหน้า KPI Setting">-</span>
                 </div>
                 <div class="overview-stat-cell">
-                  <div class="ov-ring" style="--c:#f43f5e;"><i class="fas fa-heart"></i></div>
                   <div class="overview-stat-label">Repeat Rate %</div>
                   <div class="overview-stat-value" id="val-ytd-repeat-rate">0%</div>
                   <div><span class="kpi-change-new neutral" id="mom-ytd-repeat-rate" style="margin-top:6px;">-</span></div>
@@ -450,7 +423,6 @@
           </div>
 
           <div class="chart-view-mode-row">
-            <div class="ov-section-title"><i class="fas fa-chart-line"></i> แนวโน้ม<span>กราฟด้านล่างไม่ขึ้นกับ Year/Month ของ Filter ด้านบน</span></div>
             <span class="chart-view-mode-label">แสดงกราฟแบบ:</span>
             <div class="chart-view-mode-toggle" id="chart-view-mode-toggle">
               <button type="button" class="chart-view-mode-btn active" id="view-mode-year" onclick="setChartViewMode('year')">Year</button>
@@ -667,10 +639,6 @@
       }).then(data => {
         if (!data) return;
         window.currentUser = data.user;
-        const helloName = document.getElementById('ov-hello-name');
-        if (helloName) helloName.textContent = data.user.name || data.user.username || 'ผู้ใช้งาน';
-        const helloDate = document.getElementById('ov-hello-date');
-        if (helloDate) helloDate.textContent = new Date().toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
         const sideSettingsItem = document.getElementById('side-settings');
         if (sideSettingsItem && ['Super Admin', 'CEO'].indexOf(data.user.role) === -1) {
           sideSettingsItem.closest('.nav-item').style.display = 'none';
@@ -941,6 +909,8 @@
     let globalFirstPurchase = {};
     let availableMonths = [];
     let charts = {};
+    const OV_FONT = "'Bai Jamjuree', 'Inter', sans-serif";
+    const OV_FONT_NUM = "'Chakra Petch', 'Inter', sans-serif";
     const keyCache = {};
 
     // ข้อมูลดิบ (จำนวนคน) ของกราฟ "ลูกค้าเก่า vs ลูกค้าใหม่" เก็บไว้แยกต่างหาก เพื่อคำนวณ
@@ -1246,7 +1216,8 @@
       else if (!hasMain) showOverviewNotice('ยังไม่มีข้อมูลในระบบ — รอ Super Admin หรือ CEO นำเข้าข้อมูล');
     }
 
-    // แท็บที่เปิดจากลิงก์ dashboard.html?view=<หน้า> (ตอนนี้มีแค่ membership จากเมนูด้านซ้าย ซึ่งเปิดเป็นแท็บใหม่)
+    // แท็บที่เปิดจากลิงก์ dashboard.html?view=<หน้า> (ตอนนี้มีแค่ membership จากเมนูด้านซ้าย ซึ่งเปิดเป็นแท็บใหม่
+    // และแสดงหน้า Membership หน้าเดียว - ดู .membership-only)
     function openRequestedView() {
       const view = new URLSearchParams(window.location.search).get('view');
       if (view !== 'membership') return;
@@ -2995,7 +2966,7 @@
           const val = dataset.data[lastIndex];
           if (!point || val === undefined || val === null) return;
           ctx.save();
-          ctx.font = '700 12px Inter, sans-serif';
+          ctx.font = '700 12px ' + OV_FONT_NUM;
           ctx.fillStyle = dataset.borderColor;
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
@@ -3023,7 +2994,7 @@
         if (!dataset || !meta || meta.hidden || !meta.data.length) return;
         const { ctx } = chart;
         ctx.save();
-        ctx.font = '700 11px Inter, sans-serif';
+        ctx.font = '700 11px ' + OV_FONT_NUM;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
         dataset.data.forEach((val, i) => {
@@ -3301,50 +3272,20 @@
               const r = el.innerRadius + (el.outerRadius - el.innerRadius) / 2;
               x = el.x + Math.cos(mid) * r; y = el.y + Math.sin(mid) * r;
               text = Math.round((val / doughnutTotal) * 100) + '%';
-              ctx.font = '700 11px Inter, sans-serif'; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.font = '700 11px ' + OV_FONT_NUM; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             } else if (isHorizontal) {
-              x = el.x + 6; ctx.font = '600 11px Inter, sans-serif'; ctx.fillStyle = CHART_INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+              x = el.x + 6; ctx.font = '600 11px ' + OV_FONT_NUM; ctx.fillStyle = CHART_INK; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
             } else if (isStacked) {
               const h = el.base - el.y; if (h < 16) return;
-              y = el.y + h / 2; ctx.font = '700 10.5px Inter, sans-serif'; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              y = el.y + h / 2; ctx.font = '700 10.5px ' + OV_FONT_NUM; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             } else {
-              y = el.y - 5; ctx.font = (crowded ? '600 9.5px' : '600 11px') + ' Inter, sans-serif'; ctx.fillStyle = CHART_INK; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+              y = el.y - 5; ctx.font = (crowded ? '600 9.5px' : '600 11px') + ' ' + OV_FONT_NUM; ctx.fillStyle = CHART_INK; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
             }
             ctx.fillText(text, x, y);
           });
         });
         ctx.restore();
       }
-    };
-    // รางสีอ่อนเต็มความสูงหลังแท่งแต่ละแท่ง (กราฟแท่งแนวตั้งชุดเดียว) ให้เทียบความสูงแท่งได้ง่ายขึ้น
-    const barTrackPlugin = {
-      id: 'barTrack',
-      beforeDatasetsDraw(chart) {
-        const meta = chart.getDatasetMeta(0);
-        if (!meta || meta.hidden || !meta.data.length) return;
-        const { ctx, chartArea } = chart;
-        ctx.save();
-        ctx.fillStyle = '#f1f5f9';
-        meta.data.forEach(bar => {
-          const w = bar.width; if (!w) return;
-          const x = bar.x - w / 2, y = chartArea.top, h = bar.base - chartArea.top, r = Math.min(8, w / 2);
-          ctx.beginPath();
-          if (ctx.roundRect) ctx.roundRect(x, y, w, h, [r, r, 0, 0]); else ctx.rect(x, y, w, h);
-          ctx.fill();
-        });
-        ctx.restore();
-      }
-    };
-    // เงาเรืองใต้เส้นกราฟ (สีเดียวกับเส้น) ให้เส้นดูนุ่มและเด่นจากพื้นหลัง
-    const lineGlowPlugin = {
-      id: 'lineGlow',
-      beforeDatasetDraw(chart, args) {
-        const ds = chart.data.datasets[args.index];
-        if (!ds || typeof ds.borderColor !== 'string') return;
-        const ctx = chart.ctx; ctx.save();
-        ctx.shadowColor = hexToRgba(ds.borderColor, 0.35); ctx.shadowBlur = 12; ctx.shadowOffsetY = 6;
-      },
-      afterDatasetDraw(chart) { chart.ctx.restore(); }
     };
     // ตรงกลางโดนัท: ยอดขายรวมของทุก Channel ที่แสดงอยู่
     const doughnutCenterPlugin = {
@@ -3357,8 +3298,8 @@
         const { x, y } = meta.data[0];
         const { ctx } = chart; ctx.save();
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = '500 11px Inter, sans-serif'; ctx.fillStyle = CHART_MUTED; ctx.fillText('ยอดขายรวม', x, y - 10);
-        ctx.font = '800 17px Inter, sans-serif'; ctx.fillStyle = CHART_NAVY; ctx.fillText(formatCompactCurrency(total, 1), x, y + 10);
+        ctx.font = '500 11px ' + OV_FONT; ctx.fillStyle = CHART_MUTED; ctx.fillText('ยอดขายรวม', x, y - 10);
+        ctx.font = '800 17px ' + OV_FONT_NUM; ctx.fillStyle = CHART_NAVY; ctx.fillText(formatCompactCurrency(total, 1), x, y + 10);
         ctx.restore();
       }
     };
@@ -3381,7 +3322,7 @@
       });
       const tickBaht = (v) => formatCompactCurrency(v, 1);
       const tickPct = (v) => v + '%';
-      const barDataset = (color) => ({ data: [], backgroundColor: color, hoverBackgroundColor: CHART_ORANGE, borderRadius: 8, borderSkipped: 'start', maxBarThickness: 34, categoryPercentage: 0.66, barPercentage: 0.9 });
+      const barDataset = (color) => ({ data: [], backgroundColor: color, hoverBackgroundColor: color === CHART_NAVY ? '#334155' : '#ea7a3e', borderRadius: 6, borderSkipped: 'start', maxBarThickness: 38, categoryPercentage: 0.72, barPercentage: 0.9 });
       const barOpts = (tooltipFmt, tickFmt, yExtra) => ({
         ...commonOpts,
         plugins: { legend: { display: false }, tooltip: { callbacks: { label: (item) => tooltipFmt(item.parsed.y) } } },
@@ -3389,11 +3330,11 @@
       });
       const fmtOrders = (v) => Number(v).toLocaleString('th-TH') + ' ออเดอร์';
       const fmtFreq = (v) => Number(v).toFixed(2) + ' ครั้ง/หัว';
-      charts.sales = new Chart(document.getElementById('chart-sales'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [barTrackPlugin, datalabelsPlugin] });
-      charts.orders = new Chart(document.getElementById('chart-orders'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtOrders, null, { ticks: { precision: 0 } }), plugins: [barTrackPlugin, datalabelsPlugin] });
-      charts.aov = new Chart(document.getElementById('chart-aov'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [barTrackPlugin, datalabelsPlugin] });
-      charts.sph = new Chart(document.getElementById('chart-sph'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [barTrackPlugin, datalabelsPlugin] });
-      charts.frequency = new Chart(document.getElementById('chart-frequency'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtFreq, (v) => Number(v).toFixed(1)), plugins: [barTrackPlugin, datalabelsPlugin] });
+      charts.sales = new Chart(document.getElementById('chart-sales'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [datalabelsPlugin] });
+      charts.orders = new Chart(document.getElementById('chart-orders'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtOrders, null, { ticks: { precision: 0 } }), plugins: [datalabelsPlugin] });
+      charts.aov = new Chart(document.getElementById('chart-aov'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [datalabelsPlugin] });
+      charts.sph = new Chart(document.getElementById('chart-sph'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtBahtFull, tickBaht), plugins: [datalabelsPlugin] });
+      charts.frequency = new Chart(document.getElementById('chart-frequency'), { type: 'bar', data: { labels: [], datasets: [barDataset(CHART_NAVY)] }, options: barOpts(fmtFreq, (v) => Number(v).toFixed(1)), plugins: [datalabelsPlugin] });
       charts.retNew = new Chart(document.getElementById('chart-ret-new-stacked'), {
         type: 'bar',
         data: { labels: [], datasets: [
@@ -3423,7 +3364,7 @@
       const fmtPercentTooltip = (v) => Number(v).toFixed(1) + '%';
       // monotone = เส้นโค้งนุ่มแต่ไม่พุ่งเกินจุดข้อมูลจริง (ไม่ลงต่ำกว่า 0 หรือเกิน 100% ระหว่างจุด)
       const lineDataset = (color) => ({ data: [], borderColor: color, backgroundColor: lineAreaGradient(color), fill: true, cubicInterpolationMode: 'monotone', tension: 0.4, borderWidth: 2.5, pointRadius: 3, pointHoverRadius: 6, pointBackgroundColor: '#ffffff', pointBorderColor: color, pointBorderWidth: 2, pointHoverBackgroundColor: color, pointHoverBorderColor: '#ffffff', pointHitRadius: 14 });
-      const linePlugins = [lineGlowPlugin, crosshairPlugin, lineEndLabelPlugin];
+      const linePlugins = [crosshairPlugin, lineEndLabelPlugin];
       charts.allCustomer = new Chart(document.getElementById('chart-allcustomer'), { type: 'line', data: { labels: [], datasets: [lineDataset(CHART_ORANGE)] }, options: lineOpts(fmtPeopleTooltip), plugins: linePlugins });
       charts.buyers = new Chart(document.getElementById('chart-buyers'), { type: 'line', data: { labels: [], datasets: [lineDataset(CHART_ORANGE)] }, options: lineOpts(fmtPeopleTooltip), plugins: linePlugins });
       charts.activePct = new Chart(document.getElementById('chart-activepct'), { type: 'line', data: { labels: [], datasets: [lineDataset(CHART_ORANGE)] }, options: lineOpts(fmtPercentTooltip, tickPct), plugins: linePlugins });
@@ -3475,6 +3416,20 @@
         },
         plugins: [datalabelsPlugin]
       });
+      Object.values(charts).forEach(applyOverviewChartFont);
+      // วาดใหม่เมื่อฟอนต์โหลดเสร็จ (canvas ไม่วาดใหม่เองเหมือนข้อความในหน้า)
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => Object.values(charts).forEach(c => c && c.update('none')));
+    }
+
+    function applyOverviewChartFont(chart) {
+      if (!chart || !chart.options) return;
+      const o = chart.options, withFamily = (f, family) => Object.assign({}, f || {}, { family });
+      Object.values(o.scales || {}).forEach(sc => { if (sc.ticks) sc.ticks.font = withFamily(sc.ticks.font, OV_FONT); });
+      if (o.plugins && o.plugins.legend && o.plugins.legend.labels) o.plugins.legend.labels.font = withFamily(o.plugins.legend.labels.font, OV_FONT);
+      if (o.plugins && o.plugins.tooltip) {
+        o.plugins.tooltip.titleFont = { family: OV_FONT, weight: '600', size: 11.5 };
+        o.plugins.tooltip.bodyFont = { family: OV_FONT_NUM, weight: '700', size: 12.5 };
+      }
     }
 
     window.switchTab = switchTab; window.applyFilters = applyFilters; window.setFilter = setFilter; window.clearFilters = clearFilters; window.toggleFilter = toggleFilter; window.toggleChartPctChange = toggleChartPctChange; window.toggleRetNewProportion = toggleRetNewProportion; window.setChartViewMode = setChartViewMode; window.setChartViewYear = setChartViewYear;
@@ -3487,7 +3442,7 @@
   <script src="insighthub.js?v=16"></script>
   <script src="retention.js?v=3"></script>
   <script src="kpisetting.js?v=3"></script>
-  <script src="membership.js?v=4"></script>
+  <script src="membership.js?v=5"></script>
   <script src="api-client.js?v=2"></script>
   <script src="settings.js?v=6"></script>
 </body>
