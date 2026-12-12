@@ -31,7 +31,8 @@ const MEMBERSHIP_PAGE_SIZE = 20;
 // ลูกค้าที่ยอดปีนี้ถึง 80% ของเกณฑ์ระดับถัดไปแล้ว = "ใกล้เลื่อนระดับ"
 const MEMBERSHIP_NEAR_UPGRADE = 0.8;
 
-const memState = { search: '', tier: 'all', group: 'all', year: null, sort: 'spend', page: 1 };
+// customer = id ของลูกค้าที่เปิดดูรายละเอียดอยู่ (null = หน้ารายชื่อ), historyAll = แสดงประวัติออเดอร์ครบทุกรายการ
+const memState = { search: '', tier: 'all', group: 'all', year: null, sort: 'spend', page: 1, customer: null, historyAll: false, listScroll: 0 };
 let memCache = { src: null, base: null, key: null, data: null };
 
 function memEsc(v) {
@@ -41,6 +42,7 @@ const memMoney = (v) => '฿' + Math.round(v || 0).toLocaleString('th-TH');
 const memCompact = (v) => (typeof formatCompactCurrency === 'function' ? formatCompactCurrency(v, 1) : memMoney(v));
 const memGroupById = (id) => MEMBERSHIP_GROUPS.find(g => g.id === id) || MEMBERSHIP_GROUPS[0];
 const memTierOf = (spend, group) => MEMBERSHIP_TIERS.find(t => spend >= group.mins[t.id]) || MEMBERSHIP_TIERS[MEMBERSHIP_TIERS.length - 1];
+const memToTime = (d) => d ? Date.UTC(d.y, d.m - 1, d.d) : null;
 const memStatusOf = (days) => MEMBERSHIP_STATUS.find(s => days <= s.maxDays);
 function memMaskPhone(p) {
   const d = String(p || '').replace(/\D/g, '');
@@ -66,12 +68,13 @@ function memBuildBase(rows) {
     if (!id) return;
     let c = byId.get(id);
     if (!c) {
-      c = { id, name: '', phone: '', spendByYear: {}, ordersByYear: {}, orderKeys: new Set(), first: null, last: null, channels: {}, rowCount: 0, kidesRows: 0 };
+      c = { id, name: '', phone: '', spendByYear: {}, ordersByYear: {}, orderKeys: new Set(), first: null, last: null, channels: {}, rowCount: 0, kidesRows: 0, rows: [] };
       byId.set(id, c);
     }
     if (!c.name) c.name = String(getRowValue(row, ['CustomerName', 'Customer Name', 'ชื่อ (ลูกค้า)', 'ชื่อลูกค้า', 'ชื่อ']) || '').trim();
     if (!c.phone) c.phone = String(getRowValue(row, ['Phone', 'phone', 'เบอร์โทร (ลูกค้า)', 'เบอร์โทร', 'เบอร์']) || '').trim();
     c.rowCount++;
+    c.rows.push(row); // ใช้ตอนเปิดดูรายละเอียดลูกค้า (memCustomerDetail)
     const sub = typeof getNormalizedSubChannel === 'function' ? String(getNormalizedSubChannel(row) || '').trim().toUpperCase() : '';
     if (kidesSubs.indexOf(sub) !== -1) c.kidesRows++;
     const ch = typeof getNormalizedChannel === 'function' ? getNormalizedChannel(getRowValue(row, ['ช่องทาง', 'Channel']), row) : '';
@@ -94,11 +97,12 @@ function memBuildBase(rows) {
   });
   const customers = Array.from(byId.values()).map(c => ({
     id: c.id, name: c.name || '(ไม่มีชื่อ)', phone: c.phone, spendByYear: c.spendByYear, ordersByYear: c.ordersByYear,
-    first: c.first, last: c.last,
+    first: c.first, last: c.last, rows: c.rows,
     group: memGroupById(c.kidesRows * 2 > c.rowCount ? 'kides' : 'main'),
     topChannel: Object.keys(c.channels).sort((a, b) => c.channels[b] - c.channels[a])[0] || '-'
   }));
-  return { customers, years: Array.from(years).sort((a, b) => b - a), latest };
+  const custById = new Map(customers.map(c => [c.id, c]));
+  return { customers, byId: custById, years: Array.from(years).sort((a, b) => b - a), latest };
 }
 
 // สมาชิกของปีที่เลือก (ทุกกลุ่ม) - ตัวกรองกลุ่ม/ระดับ/ค้นหา ทำทีหลังใน memView / memFilteredMembers
@@ -110,7 +114,7 @@ function buildMembershipData() {
   const year = memState.year;
   if (memCache.key === year && memCache.data) return memCache.data;
 
-  const toTime = (d) => d ? Date.UTC(d.y, d.m - 1, d.d) : null;
+  const toTime = memToTime;
   const latestTime = toTime(base.latest);
   const members = base.customers.filter(c => (c.spendByYear[year] || 0) > 0).map(c => {
     const spend = c.spendByYear[year];
@@ -266,6 +270,45 @@ function memInjectStyles() {
     .mem-pager-btns { display: flex; gap: 6px; }
     .mem-pager button { border: 1px solid #e2e8f0; background: #fff; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 600; color: #1e293b; cursor: pointer; }
     .mem-pager button:disabled { opacity: .4; cursor: default; }
+    /* แถวที่คลิกเปิดรายละเอียดลูกค้าได้ */
+    .mem-row-link { cursor: pointer; }
+    .mem-table tbody tr.mem-row-link:hover td { background: #fff7f0; }
+    .mem-row-link:hover .mem-cust-name { color: #d95f1d; text-decoration: underline; }
+    .mem-up-item.mem-row-link:hover { background: #ffeddc; }
+    .mem-row-link:focus-visible { outline: 2px solid #d95f1d; outline-offset: -2px; }
+
+    /* หน้ารายละเอียดลูกค้า */
+    .mem-pf-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 18px; }
+    .mem-pf-back { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #e2e8f0; background: #fff; color: #1e293b; border-radius: 999px; padding: 8px 16px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .mem-pf-back:hover { border-color: #1e293b; }
+    .mem-pf-head { display: flex; align-items: center; gap: 18px; padding: 24px; border-radius: 20px; margin-bottom: 18px; background: linear-gradient(135deg, var(--tier-band) 0%, #fff 70%); border: 1px solid #eef2f7; box-shadow: 0 6px 20px rgba(15,23,42,0.05); }
+    .mem-pf-avatar { width: 62px; height: 62px; border-radius: 18px; flex-shrink: 0; background: var(--tier-soft); color: var(--tier-fg); display: flex; align-items: center; justify-content: center; font-size: 26px; }
+    .mem-pf-head h2 { margin: 0 0 8px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 24px; font-weight: 800; color: #1e293b; overflow-wrap: anywhere; }
+    .mem-pf-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .mem-pf-summary { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 16px 20px; margin-bottom: 18px; font-size: 13.5px; line-height: 1.7; color: #334155; display: flex; flex-direction: column; gap: 6px; }
+    .mem-pf-summary > b:first-child { color: #1e293b; }
+    .mem-pf-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
+    @media (max-width: 1100px) { .mem-pf-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 520px) { .mem-pf-kpis { grid-template-columns: 1fr; } .mem-pf-head { padding: 18px; } .mem-pf-head h2 { font-size: 20px; } }
+    .mem-pf-kpi { background: #fff; border: 1px solid #eef2f7; border-radius: 16px; padding: 16px 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; box-shadow: 0 4px 14px rgba(15,23,42,0.04); min-width: 0; }
+    .mem-pf-kpi > div:first-child { min-width: 0; }
+    .mem-pf-kpi .lbl { display: block; font-size: 12px; color: #64748b; margin-bottom: 6px; }
+    .mem-pf-kpi .val { display: block; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 20px; font-weight: 800; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mem-pf-kpi .sub { display: block; margin-top: 4px; font-size: 11.5px; color: #94a3b8; }
+    .mem-pf-kpi .ico { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+    .mem-pf-table { min-width: 0; }
+    .mem-pf-table tr.cur td { background: #fff7f0; }
+    .mem-pf-table small { color: #d95f1d; font-weight: 600; }
+    .mem-pf-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; }
+    .mem-pf-row span { color: #64748b; white-space: nowrap; }
+    .mem-pf-row span i { width: 18px; margin-right: 6px; color: #94a3b8; }
+    .mem-pf-row b { color: #1e293b; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .mem-pf-prod-head { margin: 16px 0 8px; font-size: 12px; font-weight: 700; color: #475569; }
+    .mem-pf-prod { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; color: #334155; padding: 4px 0; }
+    .mem-pf-prod span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mem-pf-prod .bar { height: 6px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
+    .mem-pf-prod .bar i { display: block; height: 100%; background: #d95f1d; border-radius: 3px; }
+    .mem-pf-items { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
     .mem-note { font-size: 11.5px; color: #94a3b8; margin: 14px 2px 0; display: flex; gap: 6px; align-items: flex-start; }
   `;
   document.head.appendChild(style);
@@ -285,6 +328,11 @@ function renderMembership() {
     return;
   }
   const full = buildMembershipData();
+  if (memState.customer) {
+    const cust = memCache.base.byId.get(memState.customer);
+    if (cust) { memRenderProfile(container, cust, full); return; }
+    memState.customer = null; // ลูกค้าไม่อยู่ในข้อมูลชุดใหม่แล้ว -> กลับหน้ารายชื่อ
+  }
   const data = memView(full);
   const total = data.members.length;
   const activeCount = data.members.filter(m => m.status.id === 'active').length;
@@ -327,7 +375,7 @@ function renderMembership() {
   const topCount = top.reduce((a, t) => a + t.count, 0), topSpend = top.reduce((a, t) => a + t.spend, 0);
 
   const upList = data.nearUpgrade.length ? data.nearUpgrade.slice(0, 30).map(m => `
-      <div class="mem-up-item">
+      <div class="mem-up-item mem-row-link" data-id="${memEsc(m.id)}" tabindex="0" title="คลิกเพื่อดูรายละเอียดลูกค้า" onclick="memOpenCustomer(this.dataset.id)" onkeydown="if(event.key==='Enter'){memOpenCustomer(this.dataset.id)}">
         <div class="mem-up-name" title="${memEsc(m.name)}">${memEsc(m.name)} <span class="mem-tier-pill" style="${memTierVars(m.tier)} margin-left:6px;">${m.tier.name} → ${m.next.name}</span></div>
         <div class="mem-up-need">อีก ${memMoney(m.toNext)}</div>
         <div class="mem-up-progress"><div class="bar"><i style="width:${Math.min(100, (m.spend / m.nextMin) * 100)}%"></i></div>${memMoney(m.spend)} / ${memMoney(m.nextMin)} · ${m.group.name}</div>
@@ -379,7 +427,7 @@ function renderMembership() {
 
     <div class="mem-table-card">
       <div class="mem-toolbar">
-        <div class="mem-toolbar-left"><div class="mem-panel-title">รายชื่อสมาชิก</div><span id="mem-count" style="font-size:12px; color:#64748b; margin-left:12px;"></span></div>
+        <div class="mem-toolbar-left"><div class="mem-panel-title">รายชื่อสมาชิก</div><span id="mem-count" style="font-size:12px; color:#64748b; margin-left:12px;"></span><span style="font-size:11.5px; color:#94a3b8; margin-left:12px;"><i class="fas fa-hand-pointer"></i> คลิกที่รายชื่อเพื่อดูรายละเอียดลูกค้า</span></div>
         <div class="mem-toolbar-right">
           <div class="mem-search"><i class="fas fa-magnifying-glass"></i><input id="mem-search" type="search" placeholder="ค้นหาชื่อหรือเบอร์โทร" value="${memEsc(memState.search)}" oninput="memSetSearch(this.value)" aria-label="ค้นหาสมาชิก"></div>
           ${tierChips}
@@ -461,7 +509,7 @@ function memRenderTable() {
   const start = (memState.page - 1) * MEMBERSHIP_PAGE_SIZE;
   const pageRows = list.slice(start, start + MEMBERSHIP_PAGE_SIZE);
   tbody.innerHTML = pageRows.length ? pageRows.map(m => `
-    <tr>
+    <tr class="mem-row-link" data-id="${memEsc(m.id)}" tabindex="0" title="คลิกเพื่อดูรายละเอียดลูกค้า" onclick="memOpenCustomer(this.dataset.id)" onkeydown="if(event.key==='Enter'){memOpenCustomer(this.dataset.id)}">
       <td><div class="mem-cust"><div class="mem-avatar" style="${memTierVars(m.tier)}">${memEsc(m.name.trim().charAt(0) || '?')}</div><div><div class="mem-cust-name" title="${memEsc(m.name)}">${memEsc(m.name)}</div><div class="mem-cust-phone">${memEsc(memMaskPhone(m.phone))}</div></div></div></td>
       <td><span class="mem-tier-pill" style="${memTierVars(m.tier)}"><i class="fas ${m.tier.icon}"></i>${m.tier.name}</span></td>
       <td><span class="mem-group-tag${m.group.id === 'kides' ? ' kides' : ''}">${m.group.name}</span></td>
@@ -495,6 +543,184 @@ function memSetSearch(v) { memState.search = v; memState.page = 1; memRenderTabl
 function memSetSort(v) { memState.sort = v; memState.page = 1; memRenderTable(); }
 function memSetPage(p) { memState.page = p; memRenderTable(); }
 
+// ===== รายละเอียดลูกค้ารายบุคคล (แบบหน้า Customer Profile ของ InsightHub) =====
+// คลิกรายชื่อในตาราง/รายการ "ใกล้เลื่อนระดับ" -> แสดงข้อมูลของลูกค้าคนนั้นแทนหน้ารายชื่อ (ปุ่มย้อนกลับพากลับไปที่เดิม)
+// ทุกตัวเลขคำนวณจากออเดอร์ของลูกค้าคนนั้นในข้อมูลหลักชุดเดียวกับหน้ารายชื่อ
+const MEMBERSHIP_HISTORY_SIZE = 15;
+
+function memOpenCustomer(id) {
+  if (!id) return;
+  memState.listScroll = window.scrollY || 0;
+  memState.customer = id; memState.historyAll = false;
+  renderMembership();
+  window.scrollTo(0, 0);
+}
+function memCloseCustomer() {
+  memState.customer = null;
+  renderMembership();
+  window.scrollTo(0, memState.listScroll || 0);
+}
+function memToggleHistory() { memState.historyAll = !memState.historyAll; renderMembership(); }
+
+// รวมแถวของลูกค้าเป็นรายออเดอร์ (แถวที่เลขออเดอร์เดียวกัน = ออเดอร์เดียว, ไม่มีคอลัมน์เลขออเดอร์ = แถวละออเดอร์)
+// พร้อมสินค้า/ช่องทางที่ซื้อบ่อย ครั้งแรก/ล่าสุด และระยะห่างเฉลี่ยระหว่างการซื้อ
+function memCustomerDetail(c) {
+  const hasOrderCol = typeof getOrderIdColumnKey === 'function' && !!getOrderIdColumnKey();
+  const orders = new Map(), products = {};
+  c.rows.forEach((row, i) => {
+    const d = parseDate(window.getRowDateStr(row));
+    const dd = d ? { y: d.y, m: d.m, d: d.d, val: d.y * 10000 + d.m * 100 + d.d } : null;
+    const oid = hasOrderCol ? getOrderId(row) : '';
+    const key = oid ? 'o|' + oid : 'r|' + i;
+    let o = orders.get(key);
+    if (!o) {
+      o = { oid, date: dd, amount: 0, items: [], channel: '', admin: '' };
+      orders.set(key, o);
+    }
+    if (dd && (!o.date || dd.val < o.date.val)) o.date = dd;
+    o.amount += getRowRevenueOrZero(row);
+    const prod = typeof getNormalizedProduct === 'function' ? getNormalizedProduct(row) : String(getRowValue(row, ['Product', 'ชื่อสินค้า']) || '').trim();
+    const sub = typeof getNormalizedSubProduct === 'function' ? getNormalizedSubProduct(row) : '';
+    const label = sub && sub !== 'Unknown' ? sub : (prod && prod !== 'Unknown' ? prod : '');
+    if (label && o.items.indexOf(label) === -1) o.items.push(label);
+    if (prod && prod !== 'Unknown') products[prod] = (products[prod] || 0) + 1;
+    if (!o.channel) {
+      const ch = typeof getNormalizedChannel === 'function' ? getNormalizedChannel(getRowValue(row, ['ช่องทาง', 'Channel']), row) : '';
+      const subCh = typeof getNormalizedSubChannel === 'function' ? String(getNormalizedSubChannel(row) || '').trim() : '';
+      o.channel = [ch, subCh && subCh !== ch && subCh !== 'Unknown' ? subCh : ''].filter(Boolean).join(' · ');
+    }
+    if (!o.admin && typeof getNormalizedAdmin === 'function') o.admin = String(getNormalizedAdmin(row) || '').trim();
+  });
+  const list = Array.from(orders.values()).sort((a, b) => (b.date ? b.date.val : -1) - (a.date ? a.date.val : -1));
+  const dated = list.filter(o => o.date).slice().reverse(); // เก่า -> ใหม่
+  const firstOrder = dated[0] || null, lastOrder = dated[dated.length - 1] || null;
+  // ระยะห่างเฉลี่ยระหว่างวันที่ซื้อ (นับวันที่ไม่ซ้ำ) -> คาดการณ์วันซื้อครั้งถัดไป
+  const days = Array.from(new Set(dated.map(o => memToTime(o.date)))).sort((a, b) => a - b);
+  let avgGap = null, next = null;
+  if (days.length >= 2) {
+    avgGap = (days[days.length - 1] - days[0]) / 86400000 / (days.length - 1);
+    const t = new Date(days[days.length - 1] + Math.round(avgGap) * 86400000);
+    next = { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
+  }
+  const topProducts = Object.keys(products).sort((a, b) => products[b] - products[a]).slice(0, 5).map(p => ({ name: p, count: products[p] }));
+  return { orders: list, firstOrder, lastOrder, avgGap, next, topProducts };
+}
+
+function memRenderProfile(container, c, full) {
+  const det = memCustomerDetail(c);
+  const latestTime = memToTime(full.latest);
+  const year = full.year;
+  const spendYear = c.spendByYear[year] || 0;
+  const tier = memTierOf(spendYear, c.group);
+  const tierIdx = MEMBERSHIP_TIERS.indexOf(tier);
+  const nextTier = tierIdx > 0 ? MEMBERSHIP_TIERS[tierIdx - 1] : null;
+  const toNext = nextTier ? Math.max(0, c.group.mins[nextTier.id] - spendYear) : 0;
+  const days = c.last && latestTime !== null ? Math.round((latestTime - memToTime(c.last)) / 86400000) : Infinity;
+  const status = memStatusOf(days);
+  const yearsAsc = Object.keys(c.spendByYear).map(Number).sort((a, b) => a - b);
+  const lifeSpend = yearsAsc.reduce((a, y) => a + c.spendByYear[y], 0);
+  const lifeOrders = yearsAsc.reduce((a, y) => a + (c.ordersByYear[y] || 0), 0);
+  const lifeAov = lifeOrders ? lifeSpend / lifeOrders : 0;
+  const favorite = det.topProducts[0] ? det.topProducts[0].name : '-';
+  const nextPast = det.next && latestTime !== null && memToTime(det.next) < latestTime;
+  const crumbHome = memStandalone() ? 'href="/dashboard.html"' : 'onclick="switchTab(\'overview\')"';
+
+  const kpi = (label, value, icon, color, bg, sub) => `
+    <div class="mem-pf-kpi"><div><span class="lbl">${label}</span><span class="val">${value}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</div>
+      <div class="ico" style="color:${color}; background:${bg};"><i class="fas ${icon}"></i></div></div>`;
+  const row = (icon, label, value) => `<div class="mem-pf-row"><span><i class="fas ${icon}"></i>${label}</span><b title="${memEsc(value)}">${memEsc(value || '-')}</b></div>`;
+
+  const yearRows = full.years.slice().sort((a, b) => b - a).map(y => {
+    const amt = c.spendByYear[y] || 0;
+    const t = amt > 0 ? memTierOf(amt, c.group) : null;
+    return `<tr${y === year ? ' class="cur"' : ''}><td><b>${y}</b>${y === year ? ' <small>(ปีที่เลือก)</small>' : ''}</td><td class="num">${(c.ordersByYear[y] || 0).toLocaleString('th-TH')}</td>
+      <td class="num"><b style="color:${amt > 0 ? '#1e293b' : '#94a3b8'}">${amt > 0 ? memMoney(amt) : '-'}</b></td>
+      <td>${t ? `<span class="mem-tier-pill" style="${memTierVars(t)}"><i class="fas ${t.icon}"></i>${t.name}</span>` : '-'}</td></tr>`;
+  }).join('');
+
+  const shown = memState.historyAll ? det.orders : det.orders.slice(0, MEMBERSHIP_HISTORY_SIZE);
+  const histRows = shown.map(o => `
+    <tr><td>${memDateText(o.date)}</td><td>${memEsc(o.oid || '-')}</td>
+      <td class="mem-pf-items" title="${memEsc(o.items.join(', '))}">${memEsc(o.items.join(', ') || '-')}</td>
+      <td>${memEsc(o.channel || '-')}</td><td>${memEsc(o.admin || '-')}</td><td class="num"><b>${memMoney(o.amount)}</b></td></tr>`).join('');
+
+  const summary = [
+    `ระดับสมาชิกปี ${year}: <b>${tier.name}</b> (เกณฑ์ ${memEsc(c.group.name)})${nextTier ? ` · ซื้อเพิ่มอีก <b>${memMoney(toNext)}</b> เพื่อเลื่อนเป็น <b>${nextTier.name}</b>` : ' · อยู่ระดับสูงสุดแล้ว'}`,
+    `สั่งซื้อไปแล้ว <b>${lifeOrders.toLocaleString('th-TH')} ครั้ง</b> ยอดสะสม <b>${memMoney(lifeSpend)}</b> · ยอดเฉลี่ยต่อบิล <b>${memMoney(lifeAov)}</b>`,
+    `สินค้าที่ซื้อบ่อยที่สุด <b>${memEsc(favorite)}</b> · ช่องทางหลัก <b>${memEsc(c.topChannel)}</b>`,
+    `ซื้อล่าสุดเมื่อ <b>${memDateText(c.last)}</b>${isFinite(days) ? ` (${days.toLocaleString('th-TH')} วันก่อนวันที่ล่าสุดในข้อมูล)` : ''}` +
+      (det.next ? ` → ปกติซื้อทุก ~${Math.round(det.avgGap).toLocaleString('th-TH')} วัน คาดว่าจะซื้ออีกครั้งประมาณ <b>${memDateText(det.next)}</b>${nextPast ? ' <span style="color:#b45309;">(เลยกำหนดแล้ว ควรติดตาม)</span>' : ''}` : ' · ซื้อครั้งเดียว ยังคาดการณ์รอบซื้อถัดไปไม่ได้')
+  ];
+
+  container.innerHTML = `
+    <div class="mem-pf-top">
+      <button type="button" class="mem-pf-back" onclick="memCloseCustomer()"><i class="fas fa-arrow-left"></i> ย้อนกลับไปหน้ารายชื่อสมาชิก</button>
+      <div class="mem-crumb" style="margin:0;"><a ${crumbHome}>CRM Dashboard</a> / <a onclick="memCloseCustomer()">Membership</a> / <b>${memEsc(c.name)}</b></div>
+    </div>
+
+    <div class="mem-pf-head" style="${memTierVars(tier)}">
+      <div class="mem-pf-avatar"><i class="fas ${tier.icon}"></i></div>
+      <div style="min-width:0;">
+        <h2>${memEsc(c.name)}</h2>
+        <div class="mem-pf-tags">
+          <span class="mem-tier-pill"><i class="fas ${tier.icon}"></i>${tier.name} ${year}</span>
+          <span class="mem-group-tag${c.group.id === 'kides' ? ' kides' : ''}">เกณฑ์ ${memEsc(c.group.name)}</span>
+          <span class="mem-status" style="color:${status.color}; background:${status.bg};" title="${status.th}"><i class="fas ${status.icon}"></i>${status.label}</span>
+        </div>
+        <div class="mem-cust-phone" style="margin-top:6px;"><i class="fas fa-phone"></i> ${memEsc(memMaskPhone(c.phone))}</div>
+      </div>
+    </div>
+
+    <div class="mem-pf-summary"><b><i class="fas fa-lightbulb" style="color:#d95f1d;"></i> สรุปลูกค้า</b>${summary.map(t => `<div>${t}</div>`).join('')}</div>
+
+    <div class="mem-pf-kpis">
+      ${kpi('ยอดซื้อสะสมทั้งหมด', memMoney(lifeSpend), 'fa-sack-dollar', '#d95f1d', '#fff3ea', `${yearsAsc.length} ปีที่มียอดซื้อ`)}
+      ${kpi(`ยอดซื้อปี ${year}`, memMoney(spendYear), 'fa-calendar-check', tier.fg, tier.soft, nextTier ? `อีก ${memMoney(toNext)} → ${nextTier.name}` : 'ระดับสูงสุด')}
+      ${kpi('จำนวนออเดอร์', lifeOrders.toLocaleString('th-TH'), 'fa-receipt', '#f59e0b', '#fffbeb', `ปี ${year}: ${(c.ordersByYear[year] || 0).toLocaleString('th-TH')} ออเดอร์`)}
+      ${kpi('ยอดเฉลี่ยต่อบิล', memMoney(lifeAov), 'fa-cart-shopping', '#10b981', '#ecfdf5', '')}
+      ${kpi('ซื้อครั้งแรก', memDateText(c.first), 'fa-calendar', '#6366f1', '#eef2ff', '')}
+      ${kpi('ซื้อล่าสุด', memDateText(c.last), 'fa-calendar-days', '#8b5cf6', '#f5f3ff', isFinite(days) ? `${days.toLocaleString('th-TH')} วันที่แล้ว` : '')}
+      ${kpi('คาดว่าจะซื้อครั้งถัดไป', det.next ? memDateText(det.next) : '-', 'fa-chart-line', '#0ea5e9', '#f0f9ff', det.avgGap ? `รอบซื้อเฉลี่ย ~${Math.round(det.avgGap).toLocaleString('th-TH')} วัน` : 'ข้อมูลไม่พอคาดการณ์')}
+      ${kpi('ช่องทางหลัก', memEsc(c.topChannel), 'fa-store', '#0369a1', '#e0f2fe', '')}
+    </div>
+
+    <div class="mem-panels">
+      <div class="mem-panel">
+        <div class="mem-panel-title">ระดับสมาชิกรายปี</div>
+        <p class="mem-panel-sub">ยอดซื้อสะสมและระดับของแต่ละปี ตามเกณฑ์ ${memEsc(c.group.name)}</p>
+        <div class="mem-table-wrap"><table class="mem-table mem-pf-table">
+          <thead><tr><th>ปี</th><th class="num">ออเดอร์</th><th class="num">ยอดซื้อสะสม</th><th>ระดับ</th></tr></thead>
+          <tbody>${yearRows}</tbody>
+        </table></div>
+      </div>
+      <div class="mem-panel">
+        <div class="mem-panel-title">สินค้าและช่องทาง</div>
+        <p class="mem-panel-sub">สิ่งที่ลูกค้าซื้อและช่องทางที่ใช้</p>
+        ${row('fa-box', 'สินค้าแรกที่ซื้อ', det.firstOrder ? det.firstOrder.items.join(', ') : '')}
+        ${row('fa-star', 'สินค้าที่ซื้อบ่อยที่สุด', favorite)}
+        ${row('fa-basket-shopping', 'สินค้าล่าสุด', det.lastOrder ? det.lastOrder.items.join(', ') : '')}
+        ${row('fa-right-to-bracket', 'ช่องทางแรก', det.firstOrder ? det.firstOrder.channel : '')}
+        ${row('fa-right-from-bracket', 'ช่องทางล่าสุด', det.lastOrder ? det.lastOrder.channel : '')}
+        ${row('fa-user-tie', 'แอดมินล่าสุด', det.lastOrder ? det.lastOrder.admin : '')}
+        ${det.topProducts.length ? `<div class="mem-pf-prod-head">สินค้าที่ซื้อบ่อย (นับจากรายการในออเดอร์)</div>
+          ${det.topProducts.map(p => `<div class="mem-pf-prod"><span title="${memEsc(p.name)}">${memEsc(p.name)}</span><div class="bar"><i style="width:${(p.count / det.topProducts[0].count) * 100}%"></i></div><b>${p.count.toLocaleString('th-TH')}</b></div>`).join('')}` : ''}
+      </div>
+    </div>
+
+    <div class="mem-table-card">
+      <div class="mem-toolbar"><div class="mem-toolbar-left"><div class="mem-panel-title">ประวัติการสั่งซื้อ</div>
+        <span style="font-size:12px; color:#64748b; margin-left:12px;">${det.orders.length.toLocaleString('th-TH')} ออเดอร์ · ใหม่สุดอยู่บน</span></div></div>
+      <div class="mem-table-wrap"><table class="mem-table">
+        <thead><tr><th>วันที่</th><th>เลขออเดอร์</th><th>สินค้า</th><th>ช่องทาง</th><th>แอดมิน</th><th class="num">ยอด</th></tr></thead>
+        <tbody>${histRows || '<tr><td colspan="6"><div class="mem-empty">ไม่มีออเดอร์</div></td></tr>'}</tbody>
+      </table></div>
+      ${det.orders.length > MEMBERSHIP_HISTORY_SIZE ? `<div class="mem-pager"><span>แสดง ${shown.length.toLocaleString('th-TH')} จาก ${det.orders.length.toLocaleString('th-TH')} ออเดอร์</span>
+        <div class="mem-pager-btns"><button type="button" onclick="memToggleHistory()">${memState.historyAll ? '<i class="fas fa-chevron-up"></i> แสดงเฉพาะล่าสุด' : '<i class="fas fa-chevron-down"></i> แสดงทั้งหมด'}</button></div></div>` : ''}
+    </div>
+    <p class="mem-note"><i class="fas fa-circle-info"></i><span>คำนวณจากออเดอร์ของลูกค้าคนนี้ในข้อมูลหลักที่นำเข้า (นับเฉพาะยอดขาย) · สถานะและจำนวนวันนับเทียบกับวันที่ล่าสุดในข้อมูล (${memDateText(full.latest)}) · วันซื้อครั้งถัดไปคาดจากรอบการซื้อเฉลี่ยของลูกค้าเอง · เบอร์โทรแสดงแบบปิดบางส่วน</span></p>
+  `;
+}
+
 // Export (EXPORT DATA ตอนอยู่หน้านี้): รายชื่อสมาชิกทั้งหมดตามตัวกรอง/ค้นหาที่เลือกอยู่ ไม่ใช่แค่หน้าที่แสดง
 function getMembershipExportRows() {
   return memFilteredMembers().map(m => ({
@@ -517,4 +743,5 @@ function getMembershipExportRows() {
 
 window.renderMembership = renderMembership;
 window.getMembershipExportRows = getMembershipExportRows;
+window.memOpenCustomer = memOpenCustomer; window.memCloseCustomer = memCloseCustomer; window.memToggleHistory = memToggleHistory;
 window.memSetTier = memSetTier; window.memShowTier = memShowTier; window.memSetSearch = memSetSearch; window.memSetSort = memSetSort; window.memSetPage = memSetPage; window.memSetGroup = memSetGroup; window.memSetYear = memSetYear;
