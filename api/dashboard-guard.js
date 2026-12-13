@@ -9,7 +9,7 @@
 //                        so every click on the MEMBERSHIP menu (which opens this page) asks for a login
 //   /membership       -> public/dashboard.html showing only the Membership page - needs the session
 //                        AND a MEMBERSHIP pass issued to that same user by a login on /membership-login
-//                        (lib/session.js), and the user's permission to open it (Settings > users)
+//                        (lib/session.js), and a role that may open it (lib/userStore.js membershipLevel)
 const fs = require('fs');
 const path = require('path');
 const { getAuthorizedUser, getMembershipPassUserId, clearMembershipPassCookie } = require('../lib/session');

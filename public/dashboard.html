@@ -159,7 +159,7 @@
 
     .membership-only .sidebar, .membership-only .sidebar-overlay, .membership-only .top-bar { display: none !important; }
     .membership-only .dashboard-content > *:not(#view-membership) { display: none !important; }
-    .membership-only #view-membership { padding: 0 !important; max-width: 1280px; margin: 0 auto; }
+    .membership-only #view-membership { padding: 0 !important; max-width: 1640px; margin: 0 auto; }
 
     /* ป๊อปอัพนำเข้าข้อมูลตอนเข้าระบบ */
     .import-popup-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(15,23,42,0.45); backdrop-filter: blur(3px); }
@@ -221,7 +221,7 @@
         <li class="nav-item"><a href="https://insinghub.vercel.app" target="_blank" rel="noopener noreferrer" class="nav-link" id="side-insight"><i class="fas fa-users"></i>INSIGHT HUB</a></li>
         <li class="nav-item"><a href="#" class="nav-link"><i class="fas fa-chart-pie"></i>MUSIGHT HUB</a></li>
         <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ ที่หน้า login ของตัวเอง (/membership-login - ต้อง login ใหม่ทุกครั้งที่กด
-             และต้องเป็นบัญชีที่ Super Admin เปิดสิทธิ์ไว้ใน Settings) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
+             สิทธิ์ตาม Role: Sales Admin เห็นเฉพาะรายชื่อ + โน้ต Role อื่นเห็นทั้งหน้า) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
              ให้เองหลังโหลดข้อมูลเสร็จ (ดู openRequestedView) ใช้ session/ข้อมูลชุดเดียวกับแท็บนี้ -->
         <li class="nav-item"><a href="/membership-login" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-ai-analytics" onclick="event.preventDefault(); switchTab('ai-analytics')"><i class="fas fa-brain"></i>AI ANALYTICS</a></li>
@@ -648,7 +648,7 @@
         }
         // Export Data เฉพาะ Super Admin/CEO (บังคับที่เซิร์ฟเวอร์ด้วย: api/audit/log.js) - ไม่มีเมนู Import ใน Sidebar
         // Super Admin/CEO นำเข้าผ่านป๊อปอัพตอนเข้าระบบ (ดู loadSharedData)
-        // เมนู MEMBERSHIP แสดงเฉพาะบัญชีที่มีสิทธิ์เปิดหน้านี้ (Settings > จัดการผู้ใช้งานระบบ)
+        // เมนู MEMBERSHIP แสดงเฉพาะRole ที่เปิดหน้านี้ได้ (lib/userStore.js membershipLevel)
         const sideMembershipLink = document.getElementById('side-membership');
         if (sideMembershipLink) sideMembershipLink.style.display = data.user.membershipAccess ? '' : 'none';
         const exportBtn = document.getElementById('exportBtn');
@@ -3448,9 +3448,9 @@
   <script src="insighthub.js?v=17"></script>
   <script src="retention.js?v=4"></script>
   <script src="kpisetting.js?v=4"></script>
-  <script src="membership.js?v=9"></script>
+  <script src="membership.js?v=11"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=8"></script>
+  <script src="settings.js?v=10"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>
