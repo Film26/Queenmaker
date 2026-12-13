@@ -1,12 +1,10 @@
 // api/notes/index.js - Vercel serverless function (also mounted directly in server.js for local dev).
 // Member notes (the โน้ต column / note box of the MEMBERSHIP page, public/membership.js).
 //   GET  -> every note of the org, keyed by customer key (any logged-in user)
-//   PUT { customerKey, customerName, phone, tier, note, statuses }
-//        -> save one customer's note (needs a role that may open MEMBERSHIP), then copy
-//           it to the linked CRM Google Sheet (lib/notesSheet.js) -> the saved note + { sheet }
+//   PUT { customerKey, customerName, note, statuses }
+//        -> save one customer's note (needs a role that may open MEMBERSHIP) -> the saved note
 // updatedBy is always stamped from the session, never trusted from the request body.
 const notesStore = require('../../lib/notesStore');
-const notesSheet = require('../../lib/notesSheet');
 const auditLog = require('../../lib/auditLog');
 const { getAuthorizedUser } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
@@ -30,7 +28,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'PUT') {
     if (!sessionUser.membershipAccess) return forbidden(req, res, sessionUser);
     try {
-      const { customerKey, customerName, phone, tier, note, statuses } = req.body || {};
+      const { customerKey, customerName, note, statuses } = req.body || {};
       if (String(note || '').length > MAX_NOTE_CHARS) throw new Error('โน้ตยาวเกิน ' + MAX_NOTE_CHARS + ' ตัวอักษร');
       const saved = await notesStore.upsertNote({
         orgId: sessionUser.orgId,
@@ -41,15 +39,7 @@ module.exports = async function handler(req, res) {
         updatedBy: sessionUser.name || sessionUser.username
       });
       await auditLog.append({ type: 'note_updated', userId: sessionUser.id, username: sessionUser.username, ip: getClientIp(req), customerKey });
-      const sheet = await notesSheet.pushNote(sessionUser.orgId, {
-        customerKey: saved.customerKey,
-        member: saved.customerName,
-        phone: String(phone || ''),
-        tier: String(tier || ''),
-        note: saved.note,
-        updatedBy: saved.updatedBy
-      });
-      return res.status(200).json(Object.assign({}, saved, { sheet }));
+      return res.status(200).json(saved);
     } catch (e) {
       return res.status(400).json({ error: e.message });
     }

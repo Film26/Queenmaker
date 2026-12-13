@@ -1261,7 +1261,7 @@
     }
 
     // ลิงก์ชีตปกติ: พาทั้งแท็บไปเข้าสู่ระบบ Google ด้วยบัญชีที่เปิดชีตนั้นได้ (ไม่ใช้หน้าต่าง pop-up เพราะหน้า Google ตัดการเชื่อมกับ
-    // หน้าต่างที่เปิดมันทำให้ส่งผลกลับไม่ได้) เซิร์ฟเวอร์ตรวจว่าบัญชีนี้เปิดชีตได้ แล้วดึงชีตด้วยสิทธิ์ของบัญชีนี้ต่อไป
+    // หน้าต่างที่เปิดมันทำให้ส่งผลกลับไม่ได้) เซิร์ฟเวอร์ตรวจว่าบัญชีนี้เปิดชีตได้ แล้วดึงชีตด้วยสิทธิ์อ่านอย่างเดียวของบัญชีนี้ต่อไป
     // จากนั้นพากลับมาที่ dashboard.html?sheetLink=<nonce> ซึ่ง showSheetLinkResult แจ้งผล (ดู sheets-start ใน api/auth/google/[action].js)
     const REGULAR_SHEET_LINK = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/(?!e\/)[\w-]+/;
 
@@ -3448,9 +3448,9 @@
   <script src="insighthub.js?v=17"></script>
   <script src="retention.js?v=4"></script>
   <script src="kpisetting.js?v=4"></script>
-  <script src="membership.js?v=11"></script>
+  <script src="membership.js?v=12"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=11"></script>
+  <script src="settings.js?v=12"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>

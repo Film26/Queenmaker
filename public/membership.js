@@ -575,7 +575,7 @@ function memToggleNextSort() {
   renderMembership();
 }
 
-// ===== โน้ตของ Member (api/notes - เก็บในระบบ และเซิร์ฟเวอร์ส่งต่อไปแท็บ MemberNotes ในชีต CRM ถ้าเชื่อมลิงก์ไว้) =====
+// ===== โน้ตของ Member (api/notes - เก็บในระบบ) =====
 // "ติดต่อโดย" = ชื่อคนที่บันทึกโน้ตล่าสุด (เซิร์ฟเวอร์ใส่จากบัญชีที่ login ไม่ได้มาจากเบราว์เซอร์)
 let memNotesLoading = false;
 function memLoadNotes() {
@@ -631,25 +631,20 @@ function memSaveNote(id, text, input) {
   const c = base && base.byId.get(id);
   if (!c) return;
   const prev = memNoteOf(id);
-  const yearSpend = memState.year ? (c.spendByYear[memState.year] || 0) : 0;
   if (input) input.disabled = true;
   const toast = memToast;
   fetch('/api/notes', {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      customerKey: id, customerName: c.name, phone: c.phone,
-      tier: memTierOf(yearSpend, c.group).name + (memState.year ? ' ' + memState.year : ''),
+      customerKey: id, customerName: c.name,
       note: String(text || '').trim(), statuses: prev ? prev.statuses : ''
     })
   }).then(res => res.json().catch(() => ({})).then(data => {
     if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
     return data;
   })).then(saved => {
-    const sheet = saved.sheet || {};
-    delete saved.sheet;
     memState.notes = Object.assign({}, memState.notes, { [id]: saved });
-    if (sheet.status === 'error') toast('บันทึกโน้ตแล้ว แต่ส่งไป Google Sheet ไม่สำเร็จ: ' + sheet.error, 'error');
-    else toast(sheet.status === 'ok' ? 'บันทึกโน้ตแล้ว และอัปเดตไปที่ Google Sheet แล้ว' : 'บันทึกโน้ตแล้ว', 'success');
+    toast('บันทึกโน้ตแล้ว', 'success');
     renderMembership();
   }).catch(err => {
     toast('บันทึกโน้ตไม่สำเร็จ: ' + err.message, 'error');

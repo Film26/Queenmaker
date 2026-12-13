@@ -178,8 +178,8 @@ async function handleCallback(req, res) {
 // /api/data?action=prepare-link (Super Admin/CEO) stores the link as a short-lived request and returns
 // its nonce; the dashboard then sends the whole tab here (a full redirect, not a popup: Google's sign-in
 // pages cut a popup off from the window that opened it, so popup results can't be relied on). Google
-// signs that person in and asks for access to their sheets - read-only, or read/write for the CRM sheet, where
-// Membership notes are copied (sheetSource.scopeFor) - offline, so the server can keep using it; the callback (same redirect URI as sign-in, told apart by the "sheets." state) reads the
+// signs that person in and asks for read-only access to their sheets (offline, so the server can keep
+// reading); the callback (same redirect URI as sign-in, told apart by the "sheets." state) reads the
 // sheet once with that account - if the account can't open it, nothing is linked - stores the
 // encrypted refresh token with the link (lib/sheetSource.js), records the outcome on the request and
 // sends the tab back to /dashboard.html?sheetLink=<nonce>, which shows it (/api/data?action=link-status).
@@ -205,7 +205,7 @@ async function handleSheetsStart(req, res) {
     client_id: CLIENT_ID,
     redirect_uri: redirectUriFor(req),
     response_type: 'code',
-    scope: 'openid email ' + sheetSource.scopeFor(request.dataset),
+    scope: 'openid email ' + sheetSource.SHEETS_SCOPE,
     access_type: 'offline',
     prompt: 'consent select_account',
     state
@@ -242,7 +242,7 @@ async function handleSheetsCallback(req, res, { code, state, error, expectedStat
     const infoRes = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tokenData.id_token));
     const claims = infoRes.ok ? await infoRes.json() : {};
     if (claims.aud !== CLIENT_ID) return fail('เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาลองใหม่');
-    if (!String(tokenData.scope || '').split(' ').includes(sheetSource.scopeFor(request.dataset))) return fail('ต้องติ๊กอนุญาตให้ระบบเข้าถึงสเปรดชีต Google ก่อน จึงจะเชื่อมลิงก์ได้');
+    if (!String(tokenData.scope || '').split(' ').includes(sheetSource.SHEETS_SCOPE)) return fail('ต้องติ๊กอนุญาตให้ระบบ "ดูสเปรดชีต Google" ก่อน จึงจะเชื่อมลิงก์ได้');
     if (!tokenData.refresh_token) return fail('Google ไม่ได้ให้สิทธิ์อ่านชีตต่อเนื่อง กรุณากดเชื่อมลิงก์ใหม่');
 
     const email = String(claims.email || '').toLowerCase();

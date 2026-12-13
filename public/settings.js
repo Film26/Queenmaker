@@ -554,15 +554,6 @@ function stgShowSheetSource(target, src) {
     status.textContent = 'เชื่อมลิงก์อยู่' + (src.googleEmail ? ' (ดึงด้วยบัญชี ' + src.googleEmail + ')' : '') + ' · อัปเดตล่าสุด ' + (stgFormatTime(src.lastSyncedAt) || '-') + ' · ระบบดึงข้อมูลใหม่ให้อัตโนมัติทุก 1 นาที';
     status.style.color = '#15803d';
   }
-  // โน้ต Membership เขียนลงแท็บ MemberNotes ของชีต CRM ที่เชื่อมไว้นี้ (lib/notesSheet.js)
-  if (target === 'main' && src.googleEmail) {
-    const note = document.createElement('div');
-    note.textContent = src.canWrite
-      ? 'โน้ตจากหน้า Membership บันทึกลงแท็บ MemberNotes ในชีตนี้อัตโนมัติ'
-      : 'โน้ตจากหน้า Membership ยังเขียนลงชีตนี้ไม่ได้ กรุณากด "เชื่อมลิงก์" อีกครั้ง แล้วอนุญาตให้ระบบแก้ไขสเปรดชีต (ใช้บัญชีที่แก้ไขชีตได้)';
-    note.style.color = src.canWrite ? '#15803d' : '#b45309';
-    status.appendChild(note);
-  }
 }
 
 function stgRunImport(source, target, statusId, sourceName) {
@@ -1189,12 +1180,12 @@ window.stgOpenUserModal = function(userId) {
 
   document.getElementById('stg-modal-body').innerHTML = `
     <div class="stg-form-group">
-      <label>Username</label>
-      <input type="text" id="stg-user-username" class="stg-input" value="${user ? stgEscapeHtml(user.username) : ''}" placeholder="เช่น jsmith" ${isEdit ? 'disabled' : ''}>
+      <label>Username (ชื่อหรืออีเมลก็ได้)</label>
+      <input type="text" id="stg-user-username" class="stg-input" value="${user ? stgEscapeHtml(user.username) : ''}" placeholder="เช่น jsmith หรือ name@gmail.com" ${isEdit ? 'disabled' : ''}>
     </div>
     <div class="stg-form-group">
       <label>${isEdit ? 'รีเซ็ต Password (เว้นว่างไว้หากไม่เปลี่ยน)' : 'Password'}</label>
-      <input type="password" id="stg-user-password" class="stg-input" placeholder="${isEdit ? '••••••••' : 'ตั้งรหัสผ่าน'}" autocomplete="new-password">
+      <input type="password" id="stg-user-password" class="stg-input" placeholder="${isEdit ? '••••••••' : 'อย่างน้อย 8 ตัวอักษร'}" autocomplete="new-password">
     </div>
     <div class="stg-form-group">
       <label>ชื่อ - นามสกุล</label>
@@ -1258,6 +1249,7 @@ function stgSaveUserModal(userId) {
   if (!isEdit && !username) { stgToast('กรุณากรอก Username', 'error'); return; }
   if (!name) { stgToast('กรุณากรอกชื่อผู้ใช้งาน', 'error'); return; }
   if (!isEdit && !password) { stgToast('กรุณาตั้งรหัสผ่าน', 'error'); return; }
+  if (password && password.length < 8) { stgToast('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร', 'error'); return; }
   if (role === 'Sales Admin' && !adminName) { stgToast('กรุณาเลือกชื่อแอดมิน (Admin Name) สำหรับ Sales Admin', 'error'); return; }
 
   const users = (window.AppData.users || []).slice();
@@ -1284,7 +1276,7 @@ function stgSaveUserModal(userId) {
     stgNotifyChange('users');
   }).catch(err => {
     console.error('[Settings] บันทึกผู้ใช้งานไม่สำเร็จ', err);
-    stgToast('บันทึกข้อมูลไม่สำเร็จ', 'error');
+    stgToast('บันทึกไม่สำเร็จ: ' + err.message, 'error');
   });
 }
 
