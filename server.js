@@ -43,7 +43,6 @@ app.put('/api/config', configHandler);
 app.all('/api/data', (req, res) => { req.query.resource = 'data'; configHandler(req, res); });
 app.get('/api/notes', require('./api/notes/index'));
 app.put('/api/notes', require('./api/notes/index'));
-app.delete('/api/notes', require('./api/notes/index'));
 app.get('/api/notes/status-options', require('./api/notes/status-options'));
 app.put('/api/notes/status-options', require('./api/notes/status-options'));
 

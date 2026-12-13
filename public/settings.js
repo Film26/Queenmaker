@@ -513,88 +513,8 @@ function stgBuildImportSection() {
         </div>
       </div>
       ${STG_IMPORT_TARGETS.map(block).join('')}
-    </div>
-    <div class="stg-card">
-      <div class="stg-section-toolbar">
-        <div>
-          <h3>โน้ต Membership → Google Sheet</h3>
-          <p class="stg-subtitle">ทุกครั้งที่มีคนบันทึกโน้ตในหน้า Membership ระบบจะเขียนลงแท็บ <b>MemberNotes</b> ในชีตให้เอง (1 แถวต่อ Member บันทึกซ้ำ = เขียนทับแถวเดิม)</p>
-          <p class="stg-subtitle"><i class="fas fa-circle-info"></i> วิธีตั้งค่า: ในชีต CRM เปิด Extensions &gt; Apps Script วางโค้ดจากไฟล์ google-apps-script/QueenMaker-Data.gs แล้ว Run <b>setupQueenMaker</b> → Deploy เป็น Web app (Execute as: Me, Who has access: Anyone) → Run setupQueenMaker อีกครั้ง แล้วคัดลอกลิงก์ที่ได้ (…/exec?token=…) มาวางที่นี่</p>
-        </div>
-      </div>
-      <div class="stg-import-row">
-        <span class="stg-import-icon"><i class="fas fa-note-sticky"></i></span>
-        <div class="stg-import-text">
-          <div class="stg-import-label">ลิงก์ Apps Script สำหรับโน้ต</div>
-          <div class="stg-subtitle">ใช้ลิงก์เดียวกับที่ได้จาก setupQueenMaker ในชีต CRM ระบบเก็บลิงก์แบบเข้ารหัส และไม่แสดงรหัส token</div>
-        </div>
-        <div class="stg-import-link">
-          <i class="fas fa-table stg-import-link-icon" title="Google Sheet"></i>
-          <input type="url" id="stg-notes-link" class="stg-input" placeholder="https://script.google.com/macros/s/…/exec?token=…" aria-label="ลิงก์ Apps Script สำหรับโน้ต Membership" onkeydown="if(event.key==='Enter') stgLinkNotesSheet()">
-          <button class="stg-btn stg-btn-primary" onclick="stgLinkNotesSheet()"><i class="fas fa-link"></i> เชื่อมลิงก์</button>
-          <button class="stg-btn stg-btn-ghost" id="stg-notes-unlink" onclick="stgUnlinkNotesSheet()" hidden><i class="fas fa-link-slash"></i> ยกเลิกการเชื่อมต่อ</button>
-        </div>
-        <div class="stg-subtitle stg-sheet-status" id="stg-notes-status"></div>
-      </div>
     </div>`;
 }
-
-// --- ลิงก์ Google Sheet สำหรับโน้ต Membership (api/notes ?resource=sheet-link, lib/notesSheet.js) ---
-function stgNotesLinkApi(method, body) {
-  return fetch('/api/notes?resource=sheet-link', Object.assign({ method, credentials: 'same-origin' },
-    body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}))
-    .then(res => res.json().catch(() => ({})).then(data => {
-      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
-      return data;
-    }));
-}
-
-function stgShowNotesLink(info) {
-  const input = document.getElementById('stg-notes-link');
-  const unlink = document.getElementById('stg-notes-unlink');
-  const status = document.getElementById('stg-notes-status');
-  if (!input || !status) return;
-  if (unlink) unlink.hidden = !info.linked;
-  if (!info.linked) { status.textContent = 'ยังไม่ได้เชื่อมลิงก์ - โน้ตบันทึกในระบบอย่างเดียว ยังไม่ส่งไป Google Sheet'; status.style.color = '#7a665e'; return; }
-  if (document.activeElement !== input) input.value = info.url || '';
-  if (info.lastError) {
-    status.textContent = 'เชื่อมลิงก์อยู่ แต่ส่งโน้ตครั้งล่าสุดไม่สำเร็จ: ' + info.lastError;
-    status.style.color = '#b91c1c';
-  } else {
-    status.textContent = 'เชื่อมลิงก์อยู่' + (info.updatedBy ? ' (ตั้งโดย ' + info.updatedBy + ')' : '') + ' · ส่งโน้ตล่าสุด ' + (stgFormatTime(info.lastSyncedAt) || '-');
-    status.style.color = '#15803d';
-  }
-}
-
-function stgLoadNotesLink() {
-  if (!document.getElementById('stg-notes-link')) return;
-  stgNotesLinkApi('GET').then(stgShowNotesLink).catch(err => console.error('[Settings] โหลดลิงก์โน้ตไม่สำเร็จ', err));
-}
-
-window.stgLinkNotesSheet = function() {
-  const input = document.getElementById('stg-notes-link');
-  const status = document.getElementById('stg-notes-status');
-  const url = input ? input.value.trim() : '';
-  if (!url) { stgToast('กรุณาวางลิงก์ Apps Script', 'error'); return; }
-  if (status) { status.textContent = 'กำลังทดสอบลิงก์...'; status.style.color = '#7a665e'; }
-  stgNotesLinkApi('PUT', { url }).then(info => {
-    stgShowNotesLink(info);
-    stgToast('เชื่อมลิงก์โน้ตสำเร็จ', 'success');
-  }).catch(err => {
-    if (status) { status.textContent = 'เชื่อมลิงก์ไม่สำเร็จ: ' + err.message; status.style.color = '#b91c1c'; }
-    stgToast('เชื่อมลิงก์ไม่สำเร็จ', 'error');
-  });
-};
-
-window.stgUnlinkNotesSheet = function() {
-  if (!confirm('ยกเลิกการส่งโน้ตไป Google Sheet? (โน้ตที่บันทึกไว้แล้วยังอยู่ครบ)')) return;
-  stgNotesLinkApi('DELETE').then(info => {
-    const input = document.getElementById('stg-notes-link');
-    if (input) input.value = '';
-    stgShowNotesLink(info);
-    stgToast('ยกเลิกการเชื่อมต่อแล้ว', 'success');
-  }).catch(err => stgToast('ยกเลิกไม่สำเร็จ: ' + err.message, 'error'));
-};
 
 function stgFormatTime(iso) {
   if (!iso) return '';
@@ -605,7 +525,6 @@ function stgFormatTime(iso) {
 // ลิงก์ที่เชื่อมอยู่ของแต่ละชุด และบัญชี Google ที่ใช้ดึงข้อมูล (โหลดหลังวาดแท็บ Import Data)
 function stgLoadSheetSources() {
   if (typeof window.qmGetSheetSources !== 'function') return;
-  stgLoadNotesLink();
   window.qmGetSheetSources().then(data => {
     const hint = document.getElementById('stg-sheet-share-hint');
     if (hint) hint.innerHTML = '<i class="fas fa-circle-info"></i> ลิงก์ชีตปกติ: ระบบจะให้เข้าสู่ระบบ Google ด้วยบัญชีที่เปิดชีตนั้นได้ แล้วดึงข้อมูลด้วยสิทธิ์ของบัญชีนั้น (ชีตไม่ต้องเปิดสาธารณะ)';
@@ -634,6 +553,15 @@ function stgShowSheetSource(target, src) {
   } else {
     status.textContent = 'เชื่อมลิงก์อยู่' + (src.googleEmail ? ' (ดึงด้วยบัญชี ' + src.googleEmail + ')' : '') + ' · อัปเดตล่าสุด ' + (stgFormatTime(src.lastSyncedAt) || '-') + ' · ระบบดึงข้อมูลใหม่ให้อัตโนมัติทุก 1 นาที';
     status.style.color = '#15803d';
+  }
+  // โน้ต Membership เขียนลงแท็บ MemberNotes ของชีต CRM ที่เชื่อมไว้นี้ (lib/notesSheet.js)
+  if (target === 'main' && src.googleEmail) {
+    const note = document.createElement('div');
+    note.textContent = src.canWrite
+      ? 'โน้ตจากหน้า Membership บันทึกลงแท็บ MemberNotes ในชีตนี้อัตโนมัติ'
+      : 'โน้ตจากหน้า Membership ยังเขียนลงชีตนี้ไม่ได้ กรุณากด "เชื่อมลิงก์" อีกครั้ง แล้วอนุญาตให้ระบบแก้ไขสเปรดชีต (ใช้บัญชีที่แก้ไขชีตได้)';
+    note.style.color = src.canWrite ? '#15803d' : '#b45309';
+    status.appendChild(note);
   }
 }
 

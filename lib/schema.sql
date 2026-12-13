@@ -201,9 +201,11 @@ CREATE TABLE IF NOT EXISTS org_sheet_sources (
 );
 
 -- Regular sheet links are read with the Google permission of the Super Admin/CEO who linked them
--- (no service account): their email and read-only refresh token (encrypted, lib/secretBox.js).
+-- (no service account): their email and refresh token (encrypted, lib/secretBox.js).
 ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS google_email TEXT;
 ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS refresh_token TEXT;
+-- whether that permission may also write (CRM link only, for lib/notesSheet.js); older links are read-only
+ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS can_write BOOLEAN NOT NULL DEFAULT false;
 
 -- A regular sheet link waiting for the linking person's Google sign-in (lib/sheetSource.js), ~10 minutes.
 CREATE TABLE IF NOT EXISTS org_sheet_link_requests (
