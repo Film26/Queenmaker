@@ -20,7 +20,8 @@
     <!-- Right Section: Login Form -->
     <div class="login-right">
       <div class="login-card">
-        <h2>ADMIN LOGIN</h2>
+        <h2 id="loginTitle">ADMIN LOGIN</h2>
+        <p id="loginSubtitle" style="display:none; margin:-6px 0 16px; font-size:0.85rem; color:#7a665e; line-height:1.5;"></p>
         
         <form class="login-form">
           <div class="input-group">
@@ -63,6 +64,19 @@
   </div>
 
   <script>
+    // หน้า login ของหน้า MEMBERSHIP (/membership-login - api/dashboard-guard.js ใส่ QM_LOGIN_PURPOSE ให้):
+    // หน้าตาเดียวกับหน้า login ปกติ แต่ login แล้วไปที่หน้า Membership และต้องเป็นบัญชีที่มีสิทธิ์เปิดหน้านี้
+    const FOR_MEMBERSHIP = window.QM_LOGIN_PURPOSE === 'membership';
+    const AFTER_LOGIN_URL = FOR_MEMBERSHIP ? '/membership' : 'dashboard.html';
+    const GOOGLE_START_URL = '/api/auth/google/start' + (FOR_MEMBERSHIP ? '?purpose=membership' : '');
+    if (FOR_MEMBERSHIP) {
+      document.title = 'QueenMaker CRM — Membership Login';
+      document.getElementById('loginTitle').textContent = 'MEMBERSHIP LOGIN';
+      const sub = document.getElementById('loginSubtitle');
+      sub.textContent = 'กรุณาเข้าสู่ระบบอีกครั้งเพื่อเปิดหน้า Membership (เฉพาะบัญชีที่ได้รับสิทธิ์)';
+      sub.style.display = 'block';
+    }
+
     const loginBtn = document.getElementById('loginBtn');
     const feedback = document.getElementById('feedback');
     const togglePassword = document.getElementById('togglePassword');
@@ -78,7 +92,8 @@
       denied: 'ยกเลิกการเข้าสู่ระบบด้วย Google',
       email_not_verified: 'อีเมล Google นี้ยังไม่ได้ยืนยัน กรุณายืนยันอีเมลกับ Google ก่อน',
       not_configured: 'ยังไม่ได้ตั้งค่า Google Sign-in บนระบบนี้',
-      access_request_pending: 'ส่งคำขอเข้าถึงระบบแล้ว กรุณารอผู้ดูแลระบบ (Super Admin) อนุมัติ'
+      access_request_pending: 'ส่งคำขอเข้าถึงระบบแล้ว กรุณารอผู้ดูแลระบบ (Super Admin) อนุมัติ',
+      no_membership_access: 'บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้า Membership กรุณาติดต่อ Super Admin'
     };
     // Reasons that mean "waiting for approval" rather than an actual failure - shown in a
     // neutral color instead of red so it doesn't read as an error to the person requesting access.
@@ -99,7 +114,7 @@
       if (data.status === 'success') {
         feedback.textContent = 'Login สำเร็จ! กำลังเข้าสู่ระบบ...';
         feedback.style.color = '#198754';
-        setTimeout(() => { window.location.href = 'dashboard.html'; }, 400);
+        setTimeout(() => { window.location.href = AFTER_LOGIN_URL; }, 400);
       } else {
         feedback.textContent = GOOGLE_ERROR_MESSAGES[data.reason] || 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่';
         feedback.style.color = GOOGLE_PENDING_REASONS.includes(data.reason) ? '#b8860b' : '#dc3545';
@@ -111,12 +126,12 @@
       const width = 480, height = 600;
       const left = window.screenX + (window.outerWidth - width) / 2;
       const top = window.screenY + (window.outerHeight - height) / 2;
-      googlePopup = window.open('/api/auth/google/start', 'queenmaker-google-login', `width=${width},height=${height},left=${left},top=${top}`);
+      googlePopup = window.open(GOOGLE_START_URL, 'queenmaker-google-login', `width=${width},height=${height},left=${left},top=${top}`);
 
       if (!googlePopup) {
         // Popup blocked by the browser - fall back to a normal full-page redirect instead
         // of leaving the button silently doing nothing.
-        window.location.href = '/api/auth/google/start';
+        window.location.href = GOOGLE_START_URL;
         return;
       }
 
@@ -153,12 +168,12 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password })
+        body: JSON.stringify(FOR_MEMBERSHIP ? { username, password, purpose: 'membership' } : { username, password })
       }).then(res => res.json().then(body => ({ ok: res.ok, body }))).then(({ ok, body }) => {
         if (ok) {
           feedback.textContent = 'Login สำเร็จ! กำลังเข้าสู่ระบบ...';
           feedback.style.color = '#198754';
-          setTimeout(() => { window.location.href = 'dashboard.html'; }, 400);
+          setTimeout(() => { window.location.href = AFTER_LOGIN_URL; }, 400);
         } else {
           loginBtn.disabled = false;
           loginBtn.textContent = 'LOGIN';

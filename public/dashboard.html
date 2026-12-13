@@ -9,8 +9,10 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css?v=2">
   <script>
-    // dashboard.html?view=membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่) = แสดงหน้า Membership หน้าเดียว ไม่มีเมนู/แท็บ/Filter ของ Dashboard
-    if (new URLSearchParams(location.search).get('view') === 'membership') document.documentElement.classList.add('membership-only');
+    // /membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่ ผ่านหน้า login ของตัวเอง /membership-login) = แสดงหน้า Membership
+    // หน้าเดียว ไม่มีเมนู/แท็บ/Filter ของ Dashboard - QM_MEMBERSHIP_PAGE ใส่มาโดยเซิร์ฟเวอร์ (api/dashboard-guard.js) เฉพาะตอน
+    // ผู้ใช้มีสิทธิ์และเพิ่ง login ที่หน้า login ของ Membership เท่านั้น
+    if (window.QM_MEMBERSHIP_PAGE === true) document.documentElement.classList.add('membership-only');
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
@@ -218,9 +220,10 @@
              api/insighthub/config.js were removed - Settings now has an Export Log tab instead.) -->
         <li class="nav-item"><a href="https://insinghub.vercel.app" target="_blank" rel="noopener noreferrer" class="nav-link" id="side-insight"><i class="fas fa-users"></i>INSIGHT HUB</a></li>
         <li class="nav-item"><a href="#" class="nav-link"><i class="fas fa-chart-pie"></i>MUSIGHT HUB</a></li>
-        <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ (แบบ INSIGHT HUB) - dashboard.html?view=membership เปิดหน้า Membership
+        <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ ที่หน้า login ของตัวเอง (/membership-login - ต้อง login ใหม่ทุกครั้งที่กด
+             และต้องเป็นบัญชีที่ Super Admin เปิดสิทธิ์ไว้ใน Settings) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
              ให้เองหลังโหลดข้อมูลเสร็จ (ดู openRequestedView) ใช้ session/ข้อมูลชุดเดียวกับแท็บนี้ -->
-        <li class="nav-item"><a href="/dashboard.html?view=membership" target="_blank" rel="noopener" class="nav-link" id="side-membership"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
+        <li class="nav-item"><a href="/membership-login" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-ai-analytics" onclick="event.preventDefault(); switchTab('ai-analytics')"><i class="fas fa-brain"></i>AI ANALYTICS</a></li>
         <!-- id="exportBtn" ต้องคงไว้เดิม - checkSessionOrRedirect() อ้างถึง id นี้ตรงๆ เพื่อโชว์/ซ่อนตามสิทธิ์
              (เฉพาะ Super Admin/CEO ดู EXPORT_ROLES) ซ่อนไว้ก่อนด้วย display:none จนกว่าจะรู้ role ของผู้ใช้ -->
@@ -645,6 +648,9 @@
         }
         // Export Data เฉพาะ Super Admin/CEO (บังคับที่เซิร์ฟเวอร์ด้วย: api/audit/log.js) - ไม่มีเมนู Import ใน Sidebar
         // Super Admin/CEO นำเข้าผ่านป๊อปอัพตอนเข้าระบบ (ดู loadSharedData)
+        // เมนู MEMBERSHIP แสดงเฉพาะบัญชีที่มีสิทธิ์เปิดหน้านี้ (Settings > จัดการผู้ใช้งานระบบ)
+        const sideMembershipLink = document.getElementById('side-membership');
+        if (sideMembershipLink) sideMembershipLink.style.display = data.user.membershipAccess ? '' : 'none';
         const exportBtn = document.getElementById('exportBtn');
         if (exportBtn) exportBtn.style.display = EXPORT_ROLES.indexOf(data.user.role) !== -1 ? 'flex' : 'none';
         refreshExportBadge();
@@ -1216,11 +1222,9 @@
       else if (!hasMain) showOverviewNotice('ยังไม่มีข้อมูลในระบบ — รอ Super Admin หรือ CEO นำเข้าข้อมูล');
     }
 
-    // แท็บที่เปิดจากลิงก์ dashboard.html?view=<หน้า> (ตอนนี้มีแค่ membership จากเมนูด้านซ้าย ซึ่งเปิดเป็นแท็บใหม่
-    // และแสดงหน้า Membership หน้าเดียว - ดู .membership-only)
+    // หน้า /membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่ ผ่าน /membership-login) แสดงหน้า Membership หน้าเดียว - ดู .membership-only
     function openRequestedView() {
-      const view = new URLSearchParams(window.location.search).get('view');
-      if (view !== 'membership') return;
+      if (window.QM_MEMBERSHIP_PAGE !== true) return;
       document.title = 'Membership | QueenMaker';
       switchTab('membership');
     }
@@ -1453,6 +1457,8 @@
 
     // --- Navigation & UI Control ---
     function switchTab(tabId) {
+      // หน้า Membership เปิดได้เฉพาะที่ /membership (ผ่านหน้า login ของตัวเอง) ไม่เปิดใน Dashboard ปกติ
+      if (tabId === 'membership' && window.QM_MEMBERSHIP_PAGE !== true) tabId = 'overview';
       const prevTabId = window.currentTabId;
       window.currentTabId = tabId;
       // แท็บ Retention/Cohort ใช้ Filter บนสุดเหมือนแท็บอื่น แต่ตัวเลือกใน dropdown (Year/Month/Channel/ฯลฯ) ต้องอ่านจาก
@@ -3442,9 +3448,9 @@
   <script src="insighthub.js?v=17"></script>
   <script src="retention.js?v=4"></script>
   <script src="kpisetting.js?v=4"></script>
-  <script src="membership.js?v=8"></script>
+  <script src="membership.js?v=9"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=7"></script>
+  <script src="settings.js?v=8"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>

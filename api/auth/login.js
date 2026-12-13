@@ -2,13 +2,16 @@
 const userStore = require('../../lib/userStore');
 const auditLog = require('../../lib/auditLog');
 const loginAttempts = require('../../lib/loginAttempts');
-const { createSessionCookie } = require('../../lib/session');
+const { createSessionCookie, createMembershipPassCookie } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { username, password } = req.body || {};
+  // purpose 'membership' = the login page of the MEMBERSHIP page (/membership-login): the account must
+  // also have permission to open it, and gets the MEMBERSHIP pass with the session (lib/session.js)
+  const { username, password, purpose } = req.body || {};
+  const forMembership = purpose === 'membership';
   const ip = getClientIp(req);
 
   if (await loginAttempts.isLocked(username, ip)) {
@@ -25,8 +28,12 @@ module.exports = async function handler(req, res) {
   }
 
   await loginAttempts.clearFailures(username, ip);
+  if (forMembership && !userStore.canOpenMembership(user)) {
+    await auditLog.append({ type: 'unauthorized_access', reason: 'no_membership_access', userId: user.id, username: user.username, ip });
+    return res.status(403).json({ error: 'บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้า Membership กรุณาติดต่อ Super Admin' });
+  }
   const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role };
-  res.setHeader('Set-Cookie', createSessionCookie(sessionUser));
-  await auditLog.append({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip });
+  res.setHeader('Set-Cookie', forMembership ? [createSessionCookie(sessionUser), createMembershipPassCookie(user.id)] : createSessionCookie(sessionUser));
+  await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip }, forMembership ? { page: 'membership' } : {}));
   res.status(200).json({ ok: true, user: sessionUser });
 };

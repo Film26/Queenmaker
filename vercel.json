@@ -5,6 +5,14 @@
       "destination": "/api/dashboard-guard"
     },
     {
+      "source": "/membership",
+      "destination": "/api/dashboard-guard?page=membership"
+    },
+    {
+      "source": "/membership-login",
+      "destination": "/api/dashboard-guard?page=membership-login"
+    },
+    {
       "source": "/api/access-requests",
       "destination": "/api/users?resource=access-requests"
     },

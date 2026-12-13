@@ -49,7 +49,11 @@ app.put('/api/notes/status-options', require('./api/notes/status-options'));
 // Route guard: dashboard.html (and the Inside Hub tab inside it) requires login.
 // Registered before express.static so it takes priority over the plain static file match
 // (mirrors vercel.json's rewrite of the same path to the same handler).
-app.get('/dashboard.html', require('./api/dashboard-guard'));
+const dashboardGuard = require('./api/dashboard-guard');
+app.get('/dashboard.html', dashboardGuard);
+// MEMBERSHIP page + its own login page - mirrors vercel.json's rewrites to the same handler
+app.get('/membership', (req, res) => { req.query.page = 'membership'; dashboardGuard(req, res); });
+app.get('/membership-login', (req, res) => { req.query.page = 'membership-login'; dashboardGuard(req, res); });
 
 // Serve public static files at root
 app.use(express.static(path.join(__dirname, 'public')));

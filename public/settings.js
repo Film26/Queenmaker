@@ -1007,17 +1007,24 @@ function stgBuildUsersSection() {
               <th style="text-align:left;">ชื่อ</th>
               <th>Role</th>
               <th style="text-align:left;">หน้าที่</th>
+              <th title="สิทธิ์เปิดหน้า Membership (ต้อง login ใหม่ทุกครั้งที่เปิด) - Super Admin เปิดได้เสมอ">Membership</th>
               <th>สถานะ</th>
               <th style="width:130px;">จัดการ</th>
             </tr>
           </thead>
           <tbody>
-            ${users.length === 0 ? `<tr><td colspan="6" class="stg-empty">ยังไม่มีผู้ใช้งาน</td></tr>` : users.map(u => `
+            ${users.length === 0 ? `<tr><td colspan="7" class="stg-empty">ยังไม่มีผู้ใช้งาน</td></tr>` : users.map(u => `
               <tr>
                 <td style="text-align:left; font-weight:600;">${stgEscapeHtml(u.username)}</td>
                 <td style="text-align:left;">${stgEscapeHtml(u.name)}</td>
                 <td><span class="stg-role-badge">${stgEscapeHtml(u.role)}</span></td>
                 <td style="text-align:left; color:#7a665e; font-size:12px;">${stgEscapeHtml(u.permission || stgRolePermission(u.role))}</td>
+                <td>${u.role === 'Super Admin'
+                  ? `<span class="stg-badge stg-badge-on" title="Super Admin เปิดหน้า Membership ได้เสมอ">เปิดได้เสมอ</span>`
+                  : `<span class="stg-badge ${u.membershipAccess ? 'stg-badge-on' : 'stg-badge-off'}" style="cursor:pointer;"
+                      title="คลิกเพื่อเปิด/ปิดสิทธิ์เปิดหน้า Membership" onclick="stgToggleUserMembership('${u.id}')">
+                      ${u.membershipAccess ? 'มีสิทธิ์' : 'ไม่มีสิทธิ์'}
+                    </span>`}</td>
                 <td>
                   <span class="stg-badge ${u.active ? 'stg-badge-on' : 'stg-badge-off'}" style="cursor:pointer;"
                     title="คลิกเพื่อสลับสถานะ" onclick="stgToggleUserActive('${u.id}')">
@@ -1204,6 +1211,14 @@ window.stgOpenUserModal = function(userId) {
       <textarea id="stg-user-permission" class="stg-input" rows="3" placeholder="เช่น เข้าถึงข้อมูลทั้งหมด ยกเว้นหน้า Settings">${stgEscapeHtml(user && user.permission ? user.permission : stgRolePermission(user ? user.role : SETTINGS_ROLES[0]))}</textarea>
     </div>
     <div class="stg-form-group">
+      <label>สิทธิ์เปิดหน้า Membership</label>
+      <select id="stg-user-membership" class="stg-input">
+        <option value="0" ${!user || !user.membershipAccess ? 'selected' : ''}>ไม่มีสิทธิ์</option>
+        <option value="1" ${user && user.membershipAccess ? 'selected' : ''}>มีสิทธิ์ (ต้อง login ใหม่ทุกครั้งที่เปิดหน้า Membership)</option>
+      </select>
+      <small style="color:#7a665e; font-size:11.5px;">Super Admin เปิดหน้า Membership ได้เสมอ ไม่ว่าจะตั้งค่านี้ไว้อย่างไร</small>
+    </div>
+    <div class="stg-form-group">
       <label>สถานะ</label>
       <select id="stg-user-active" class="stg-input">
         <option value="1" ${!user || user.active ? 'selected' : ''}>Active</option>
@@ -1238,6 +1253,7 @@ function stgSaveUserModal(userId) {
   const adminName = role === 'Sales Admin' ? adminNameRaw : null;
   const permission = document.getElementById('stg-user-permission').value.trim();
   const active = document.getElementById('stg-user-active').value === '1';
+  const membershipAccess = document.getElementById('stg-user-membership').value === '1';
 
   if (!isEdit && !username) { stgToast('กรุณากรอก Username', 'error'); return; }
   if (!name) { stgToast('กรุณากรอกชื่อผู้ใช้งาน', 'error'); return; }
@@ -1249,7 +1265,7 @@ function stgSaveUserModal(userId) {
   if (isEdit) {
     const idx = users.findIndex(x => x.id === userId);
     if (idx < 0) return;
-    const updated = Object.assign({}, users[idx], { name, role, adminName, permission, active });
+    const updated = Object.assign({}, users[idx], { name, role, adminName, permission, active, membershipAccess });
     if (password) updated.password = password;
     users[idx] = updated;
   } else {
@@ -1257,7 +1273,7 @@ function stgSaveUserModal(userId) {
       stgToast('Username นี้ถูกใช้งานแล้ว', 'error');
       return;
     }
-    users.push({ id: stgUid(), username, password, name, role, adminName, permission, active, createdAt: new Date().toISOString() });
+    users.push({ id: stgUid(), username, password, name, role, adminName, permission, active, membershipAccess, createdAt: new Date().toISOString() });
   }
 
   settingsApiSaveUsers(users).then(() => {
@@ -1286,6 +1302,24 @@ window.stgToggleUserActive = function(userId) {
   }).catch(err => {
     console.error('[Settings] อัปเดตสถานะไม่สำเร็จ', err);
     stgToast('อัปเดตสถานะไม่สำเร็จ', 'error');
+  });
+};
+
+// เปิด/ปิดสิทธิ์เปิดหน้า Membership จากป้ายในตาราง (Super Admin เปิดได้เสมอ ไม่มีป้ายให้กด)
+window.stgToggleUserMembership = function(userId) {
+  const users = (window.AppData.users || []).slice();
+  const idx = users.findIndex(x => x.id === userId);
+  if (idx < 0) return;
+  users[idx] = Object.assign({}, users[idx], { membershipAccess: !users[idx].membershipAccess });
+
+  settingsApiSaveUsers(users).then(() => {
+    window.AppData.users = users;
+    stgSwitchMainTab('users');
+    stgToast(users[idx].membershipAccess ? 'เปิดสิทธิ์หน้า Membership แล้ว' : 'ปิดสิทธิ์หน้า Membership แล้ว', 'success');
+    stgNotifyChange('users');
+  }).catch(err => {
+    console.error('[Settings] อัปเดตสิทธิ์ Membership ไม่สำเร็จ', err);
+    stgToast('อัปเดตสิทธิ์ไม่สำเร็จ', 'error');
   });
 };
 

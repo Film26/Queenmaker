@@ -37,6 +37,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS organizations_email_domain_idx
 INSERT INTO organizations (id, name) VALUES ('org_default', 'Default Organization')
   ON CONFLICT (id) DO NOTHING;
 
+-- Per-user permission to open the MEMBERSHIP page (Settings > users). Super Admin can always
+-- open it (lib/userStore.js canOpenMembership), so the default false never locks everyone out.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS membership_access BOOLEAN NOT NULL DEFAULT false;
+
 ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id TEXT;
 UPDATE users SET org_id = 'org_default' WHERE org_id IS NULL;
 ALTER TABLE users ALTER COLUMN org_id SET NOT NULL;

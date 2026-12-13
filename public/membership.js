@@ -450,7 +450,7 @@ function renderMembership() {
   memRenderTable();
 }
 
-// เปิดจากเมนู MEMBERSHIP = แท็บแยก (dashboard.html?view=membership) แสดงหน้านี้หน้าเดียว ไม่มีเมนูด้านซ้าย
+// เปิดจากเมนู MEMBERSHIP = แท็บแยก (/membership หลัง login ที่ /membership-login) แสดงหน้านี้หน้าเดียว ไม่มีเมนูด้านซ้าย
 // จึงต้องมีลิงก์กลับ Dashboard และปุ่ม Export ของตัวเอง (เฉพาะ Role ที่ Export ได้ - EXPORT_ROLES)
 function memStandalone() { return document.documentElement.classList.contains('membership-only'); }
 function memCanExport() {

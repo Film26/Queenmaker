@@ -17,7 +17,7 @@ const userStore = require('../../../lib/userStore');
 const accessRequestStore = require('../../../lib/accessRequestStore');
 const orgStore = require('../../../lib/orgStore');
 const auditLog = require('../../../lib/auditLog');
-const { createSessionCookie, createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser } = require('../../../lib/session');
+const { createSessionCookie, createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser, createMembershipPassCookie } = require('../../../lib/session');
 const sheetSource = require('../../../lib/sheetSource');
 const datasetStore = require('../../../lib/datasetStore');
 const { getClientIp } = require('../../../lib/reqUtils');
@@ -42,7 +42,10 @@ async function handleStart(req, res) {
     return res.status(500).send('Google sign-in is not configured.');
   }
 
-  const state = crypto.randomBytes(24).toString('base64url');
+  // ?purpose=membership (login page of the MEMBERSHIP page) - carried in the state so the callback
+  // also checks the MEMBERSHIP permission and issues the MEMBERSHIP pass (lib/session.js)
+  const forMembership = req.query && req.query.purpose === 'membership';
+  const state = (forMembership ? 'mem.' : '') + crypto.randomBytes(24).toString('base64url');
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     redirect_uri: redirectUriFor(req),
@@ -154,9 +157,16 @@ async function handleCallback(req, res) {
       return deny('access_request_pending');
     }
 
+    const forMembership = String(state).startsWith('mem.');
+    if (forMembership && !userStore.canOpenMembership(user)) {
+      auditLog.append({ type: 'unauthorized_access', reason: 'no_membership_access', userId: user.id, username: user.username, ip });
+      return deny('no_membership_access');
+    }
     const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role };
-    res.setHeader('Set-Cookie', [clearStateCookie(), createSessionCookie(sessionUser)]);
-    await auditLog.append({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' });
+    const cookies = [clearStateCookie(), createSessionCookie(sessionUser)];
+    if (forMembership) cookies.push(createMembershipPassCookie(user.id));
+    res.setHeader('Set-Cookie', cookies);
+    await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' }, forMembership ? { page: 'membership' } : {}));
     return res.status(200).send(popupResultPage('success'));
   } catch (e) {
     console.error('[google-callback] Unexpected error:', e.message);
