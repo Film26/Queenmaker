@@ -116,13 +116,27 @@ function getProductDays(prodName) {
   return productConfig[key] !== undefined ? productConfig[key] : 30;
 }
 
-// Config_App > refillBuffer (default 1.1, editable in Settings): multiplies
-// the raw product refill-cycle days to add slack before flagging a customer
-// as due for a refill nudge.
+// Multiplies the raw product refill-cycle days to add slack before flagging a customer as due for
+// a refill nudge (default 1.1). Edited with the segment thresholds in Settings (getSegmentRules).
 function getRefillBuffer() {
-  const cfg = window.AppData && window.AppData.appConfig;
-  const buffer = cfg && cfg.refillBuffer;
-  return (typeof buffer === 'number' && buffer > 0) ? buffer : 1.1;
+  return window.getSegmentRules().refillBuffer;
+}
+
+// Segment 1 = days since the last purchase against fixed periods; Segment 2 = against the refill
+// cycle (rw) of the last product bought. Thresholds: Settings > แบ่งกลุ่มลูกค้า. Also used by membership.js.
+function getCustomerSegments(daysSinceLast, refillWindow) {
+  const r = window.getSegmentRules();
+  let segment1 = "CHURN";
+  if (daysSinceLast <= r.s1New) segment1 = "NEW";
+  else if (daysSinceLast <= r.s1Active) segment1 = "ACTIVE";
+  else if (daysSinceLast <= r.s1Risk) segment1 = "RISK";
+
+  let segment2 = "CHURN";
+  if (daysSinceLast <= r.s2New) segment2 = "NEW";
+  else if (daysSinceLast <= refillWindow + r.s2Active) segment2 = "ACTIVE";
+  else if (daysSinceLast <= refillWindow + r.s2Refill) segment2 = "REFILL";
+  else if (daysSinceLast <= refillWindow + r.s2Risk) segment2 = "RISK";
+  return { segment1, segment2 };
 }
 
 function getRefillWindow(prodStr) {
@@ -416,6 +430,10 @@ function buildInsightCustomers(rawData) {
   if (!window.__hubCache) window.__hubCache = { rawRef: null, rawLen: -1, customers: null, years: null, today: null, uniq: {} };
   const hubCache = window.__hubCache;
 
+  // เกณฑ์ Segment ใน Settings เปลี่ยน = ต้องคำนวณใหม่
+  const rulesKey = JSON.stringify(window.getSegmentRules());
+  if (hubCache.rulesKey !== rulesKey) { hubCache.customers = null; hubCache.rulesKey = rulesKey; }
+
   if (hubCache.rawRef === rawData && hubCache.rawLen === rawData.length && hubCache.customers) {
     return { customers: hubCache.customers, availableYears: hubCache.years, today: hubCache.today };
   }
@@ -543,16 +561,7 @@ function buildInsightCustomers(rawData) {
       }
     }
 
-    let segment1 = "CHURN";
-    if (daysSinceLast <= 30) segment1 = "NEW";
-    else if (daysSinceLast <= 90) segment1 = "ACTIVE";
-    else if (daysSinceLast <= 120) segment1 = "RISK";
-
-    let segment2 = "CHURN";
-    if (daysSinceLast <= 7) segment2 = "NEW";
-    else if (daysSinceLast <= refillWindow - 8) segment2 = "ACTIVE";
-    else if (daysSinceLast <= refillWindow + 3) segment2 = "REFILL";
-    else if (daysSinceLast <= refillWindow + 59) segment2 = "RISK";
+    const { segment1, segment2 } = getCustomerSegments(daysSinceLast, refillWindow);
 
     // Priority level per (segment1, segment2) comes from Config_App >
     // adminPriorityMatrix (editable in Settings) — falls back to Win-back if

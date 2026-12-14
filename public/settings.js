@@ -34,6 +34,15 @@ function stgGetMigrationRules() {
 }
 window.getMigrationRules = stgGetMigrationRules;
 
+// เกณฑ์แบ่งกลุ่มลูกค้าตามวันที่ซื้อล่าสุด (วัน) - เก็บใน config ขององค์กรภายใต้คีย์ SegmentRules ใช้ใน InsightHub และ Membership
+// (คำนวณที่ getCustomerSegments ใน insighthub.js) s1* = นับจากวันซื้อล่าสุด, s2* = บวกเพิ่มจากรอบเติมสินค้า rw (ยกเว้น s2New)
+const SEGMENT_RULES_KEY = 'SegmentRules';
+const DEFAULT_SEGMENT_RULES = { s1New: 30, s1Active: 90, s1Risk: 120, s2New: 7, s2Active: -8, s2Refill: 3, s2Risk: 59, refillBuffer: 1.1 };
+window.getSegmentRules = function() {
+  const saved = window.AppData && window.AppData.config && window.AppData.config[SEGMENT_RULES_KEY];
+  return Object.assign({}, DEFAULT_SEGMENT_RULES, saved || {});
+};
+
 // Product/SubProduct เป็น "กลุ่ม" ที่ต้อง Mapping กับค่าดิบจากคอลัมน์สินค้าในไฟล์ที่ import เข้ามาจริง
 // (แต่ละ item จะมี rawValues: string[] เพิ่มจากหมวดอื่นๆ ที่เป็นแค่รายชื่อเฉยๆ) ต่างจาก Channel/SubChannel/Admin
 // ซึ่งยังเป็นแค่รายชื่อ dropdown ธรรมดา ไม่มี mapping - เพราะ dashboard.html จับ Channel/SubChannel/Admin จาก
@@ -170,6 +179,7 @@ function settingsResolveConfig(state) {
     out[c.key] = Array.isArray(saved[c.key]) ? saved[c.key] : (defaults[c.key] || []);
   });
   if (saved[MIGRATION_RULES_KEY] && typeof saved[MIGRATION_RULES_KEY] === 'object') out[MIGRATION_RULES_KEY] = saved[MIGRATION_RULES_KEY];
+  if (saved[SEGMENT_RULES_KEY] && typeof saved[SEGMENT_RULES_KEY] === 'object') out[SEGMENT_RULES_KEY] = saved[SEGMENT_RULES_KEY];
   return out;
 }
 
@@ -275,7 +285,8 @@ function stgNotifyChange(type, extra) {
 // เพื่อให้หน้าอื่น (เช่น Filter Dropdown บน Dashboard) มีข้อมูลล่าสุดพร้อมใช้ตั้งแต่ต้น
 // และยิง appDataChanged อีกครั้งเผื่อกรณีมีการโหลดข้อมูลจาก CrmApi จริงที่เป็น async (ช้ากว่าตอนสคริปต์อื่น attach listener)
 (function settingsPreload() {
-  Promise.all([settingsApiGetConfig(), settingsApiGetUsers()]).then(([config, users]) => {
+  // รายชื่อผู้ใช้โหลดได้เฉพาะ Super Admin (Role อื่นได้ 403) - ต้องไม่ทำให้ config ซึ่งทุก Role ใช้ โหลดไม่สำเร็จไปด้วย
+  Promise.all([settingsApiGetConfig(), settingsApiGetUsers().catch(() => [])]).then(([config, users]) => {
     window.AppData.config = config;
     window.AppData.users = users;
     stgNotifyChange('config', { source: 'preload' });
@@ -405,6 +416,9 @@ function stgRenderAll(container) {
       <button class="stg-maintab-btn ${__settingsUi.mainTab === 'migration' ? 'active' : ''}" data-tab="migration" onclick="stgSwitchMainTab('migration')">
         <i class="fas fa-route"></i> Migration
       </button>
+      <button class="stg-maintab-btn ${__settingsUi.mainTab === 'segment' ? 'active' : ''}" data-tab="segment" onclick="stgSwitchMainTab('segment')">
+        <i class="fas fa-user-group"></i> แบ่งกลุ่มลูกค้า
+      </button>
       <button class="stg-maintab-btn ${__settingsUi.mainTab === 'import' ? 'active' : ''}" data-tab="import" onclick="stgSwitchMainTab('import')">
         <i class="fas fa-file-import"></i> Import Data
       </button>
@@ -438,6 +452,7 @@ function stgBuildMainTabBody(tab) {
   if (tab === 'users') return stgBuildUsersSection();
   if (tab === 'exportlog') return stgBuildExportLogSection();
   if (tab === 'migration') return stgBuildMigrationSection();
+  if (tab === 'segment') return stgBuildSegmentSection();
   if (tab === 'import') return stgBuildImportSection();
   return stgBuildConfigSection();
 }
@@ -692,6 +707,84 @@ window.stgResetMigrationRules = function() {
   const d = DEFAULT_MIGRATION_RULES;
   if (!confirm(`คืนค่าเกณฑ์ Migration เป็นค่าเริ่มต้น (Vanguard ${d.vanguardNewMin}% / Migration Hub ${d.migrationInflowMin}% + ลูกค้าเดิม ${d.migrationExistingMin}% / Cash Cow ${d.retentionInflowMin}%) ใช่หรือไม่?`)) return;
   stgPersistMigrationRules(Object.assign({}, d), 'คืนค่าเริ่มต้นแล้ว');
+};
+
+// =====================================================
+// แบ่งกลุ่มลูกค้า: Segment 1 (วันคงที่) และ Segment 2 (อิงรอบเติมสินค้า)
+// =====================================================
+function stgBuildSegmentSection() {
+  const r = window.getSegmentRules();
+  const colors = { NEW: '#2563eb', ACTIVE: '#15803d', REFILL: '#7c3aed', RISK: '#b45309', CHURN: '#dc2626' };
+  const row = (seg, text, key) => `
+    <div class="stg-seg-row">
+      <span class="stg-seg-badge" style="background:${colors[seg]};">${seg}</span>
+      <label ${key ? `for="stg-seg-${key}"` : ''}>${text}</label>
+      ${key ? `<span class="stg-seg-value"><input type="number" id="stg-seg-${key}" class="stg-input stg-mig-input" step="1" value="${stgEscapeHtml(r[key])}"> วัน</span>` : '<span class="stg-seg-value stg-mig-sub">เกินกว่า RISK</span>'}
+    </div>`;
+  return `
+    <div class="stg-card">
+      <div class="stg-section-toolbar">
+        <div>
+          <h3>Segment 1 &amp; 2 (แบ่งกลุ่มลูกค้าตามวันที่ซื้อล่าสุด)</h3>
+          <p class="stg-mig-sub">Segment 1 ใช้เกณฑ์วันคงที่ &middot; Segment 2 อิงรอบเติมของสินค้าที่ลูกค้าซื้อล่าสุด (Dynamic Refill) &middot; ใช้ในหน้า Customer InsightHub และ Membership</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="stg-btn stg-btn-ghost" onclick="stgResetSegmentRules()"><i class="fas fa-rotate-left"></i> คืนค่าเริ่มต้น</button>
+          <button class="stg-btn stg-btn-primary" id="stg-seg-save-btn" onclick="stgSaveSegmentRules()"><i class="fas fa-save"></i> บันทึก Segment 1 &amp; 2</button>
+        </div>
+      </div>
+      <h4 class="stg-seg-title">Segment 1 : Standard Period (หน่วย = วัน)</h4>
+      ${row('NEW', 'ซื้อล่าสุดภายใน (≤)', 's1New')}
+      ${row('ACTIVE', 'ซื้อล่าสุดภายใน (≤)', 's1Active')}
+      ${row('RISK', 'ซื้อล่าสุดภายใน (≤)', 's1Risk')}
+      ${row('CHURN', '')}
+      <h4 class="stg-seg-title">Segment 2 : Dynamic Refill (อิงรอบเติมสินค้า = rw)</h4>
+      ${row('NEW', 'ซื้อล่าสุดภายใน (≤)', 's2New')}
+      ${row('ACTIVE', 'ซื้อล่าสุด ≤ rw +', 's2Active')}
+      ${row('REFILL', 'ซื้อล่าสุด ≤ rw +', 's2Refill')}
+      ${row('RISK', 'ซื้อล่าสุด ≤ rw +', 's2Risk')}
+      ${row('CHURN', '')}
+      <div class="stg-seg-row" style="margin-top:14px;">
+        <label for="stg-seg-refillBuffer"><b>Buffer ของรอบเติม (rw)</b><br><span class="stg-mig-sub">rw = จำนวนวันที่สินค้าใช้หมด × Buffer เช่น 30 วัน × 1.1 = 33 วัน (1.1 = เผื่อ 10%)</span></label>
+        <span class="stg-seg-value"><input type="number" id="stg-seg-refillBuffer" class="stg-input stg-mig-input" min="0.1" step="0.1" value="${stgEscapeHtml(r.refillBuffer)}"> เท่า</span>
+      </div>
+    </div>`;
+}
+
+function stgPersistSegmentRules(rules, successMessage) {
+  const btn = document.getElementById('stg-seg-save-btn');
+  if (btn) btn.disabled = true;
+  settingsApiSaveConfig(SEGMENT_RULES_KEY, rules).then(saved => {
+    window.AppData.config[SEGMENT_RULES_KEY] = saved;
+    stgNotifyChange('config', { category: SEGMENT_RULES_KEY });
+    const body = document.getElementById('stg-maintab-body');
+    if (body && __settingsUi.mainTab === 'segment') body.innerHTML = stgBuildSegmentSection();
+    stgToast(successMessage, 'success');
+  }).catch(err => {
+    console.error('[Settings] บันทึกเกณฑ์แบ่งกลุ่มลูกค้าไม่สำเร็จ', err);
+    stgToast('บันทึกไม่สำเร็จ: ' + (err && err.message ? err.message : err), 'error');
+    if (btn) btn.disabled = false;
+  });
+}
+
+// ลำดับของเกณฑ์ (NEW < ACTIVE < RISK ฯลฯ) และช่วงตัวเลขตรวจที่เซิร์ฟเวอร์ (lib/orgConfigStore.js)
+window.stgSaveSegmentRules = function() {
+  const rules = {};
+  for (const key of Object.keys(DEFAULT_SEGMENT_RULES)) {
+    const el = document.getElementById('stg-seg-' + key);
+    if (!el || el.value.trim() === '' || !Number.isFinite(Number(el.value))) {
+      stgToast('กรุณากรอกตัวเลขให้ครบทุกช่อง', 'error');
+      if (el) el.focus();
+      return;
+    }
+    rules[key] = Number(el.value);
+  }
+  stgPersistSegmentRules(rules, 'บันทึกเกณฑ์แบ่งกลุ่มลูกค้าแล้ว');
+};
+
+window.stgResetSegmentRules = function() {
+  if (!confirm('คืนค่าเกณฑ์ Segment 1 & 2 และ Buffer เป็นค่าเริ่มต้นใช่หรือไม่?')) return;
+  stgPersistSegmentRules(Object.assign({}, DEFAULT_SEGMENT_RULES), 'คืนค่าเริ่มต้นแล้ว');
 };
 
 // =====================================================
@@ -1542,6 +1635,10 @@ function stgInjectStyles() {
     .stg-table td { padding: 10px 8px; border-bottom: 1px solid #f5f5f5; text-align: center; }
     .stg-empty { color: #94a3b8; padding: 30px !important; }
     .stg-mig-input { width: 70px !important; display: inline-block; padding: 4px 8px; margin: 2px 0; text-align: right; }
+    .stg-seg-title { margin: 18px 0 8px; font-size: 14px; }
+    .stg-seg-row { display: flex; align-items: center; gap: 12px; padding: 5px 0; font-size: 13px; }
+    .stg-seg-badge { min-width: 68px; padding: 2px 10px; border-radius: 20px; font-size: 11.5px; font-weight: 700; color: #fff; text-align: center; box-sizing: border-box; }
+    .stg-seg-row .stg-seg-value { margin-left: auto; min-width: 110px; white-space: nowrap; }
     .stg-mig-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
     .stg-mig-sub { font-size: 12px; color: #64748b; margin: 2px 0 0 0; }
 
