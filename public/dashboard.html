@@ -436,43 +436,21 @@
 
           <div class="charts-grid">
             <div class="chart-box grid-span-1">
-              <div class="chart-title">ยอดขาย (บาท)</div>
-              <div class="chart-container"><canvas id="chart-sales"></canvas></div>
+              <div class="chart-title-row">
+                <div class="chart-title" style="margin-bottom:0;">ลูกค้าเก่า vs ลูกค้าใหม่</div>
+                <button type="button" class="chart-pct-toggle" id="proportion-toggle-retnew" onclick="toggleRetNewProportion()">% Proportion</button>
+              </div>
+              <div class="chart-container"><canvas id="chart-ret-new-stacked"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
-              <div class="chart-title">ออเดอร์ (ออเดอร์)</div>
-              <div class="chart-container"><canvas id="chart-orders"></canvas></div>
+              <div class="chart-title">% ลูกค้าใหม่</div>
+              <div class="chart-container"><canvas id="chart-newshare"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
-              <div class="chart-title">AOV (บาท/ออเดอร์)</div>
-              <div class="chart-container"><canvas id="chart-aov"></canvas></div>
-            </div>
-
-            <div class="chart-box grid-span-1">
-              <div class="chart-title">SPH (บาท/หัว)</div>
-              <div class="chart-container"><canvas id="chart-sph"></canvas></div>
-            </div>
-
-            <div class="chart-box grid-span-1">
-              <div class="chart-title">Frequency (ครั้ง/หัว)</div>
-              <div class="chart-container"><canvas id="chart-frequency"></canvas></div>
-            </div>
-
-            <div class="chart-box grid-span-1">
-              <div class="chart-title">ลูกค้าสะสม (คน)</div>
-              <div class="chart-container"><canvas id="chart-allcustomer"></canvas></div>
-            </div>
-
-            <div class="chart-box grid-span-1">
-              <div class="chart-title">ลูกค้าที่ซื้อในเดือน (คน)</div>
-              <div class="chart-container"><canvas id="chart-buyers"></canvas></div>
-            </div>
-
-            <div class="chart-box grid-span-1">
-              <div class="chart-title">% ลูกค้าที่ Active</div>
-              <div class="chart-container"><canvas id="chart-activepct"></canvas></div>
+              <div class="chart-title">% ลูกค้าเก่า</div>
+              <div class="chart-container"><canvas id="chart-oldshare"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
@@ -498,21 +476,43 @@
             </div>
 
             <div class="chart-box grid-span-1">
-              <div class="chart-title">% ลูกค้าใหม่</div>
-              <div class="chart-container"><canvas id="chart-newshare"></canvas></div>
+              <div class="chart-title">% ลูกค้าที่ Active</div>
+              <div class="chart-container"><canvas id="chart-activepct"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
-              <div class="chart-title">% ลูกค้าเก่า</div>
-              <div class="chart-container"><canvas id="chart-oldshare"></canvas></div>
+              <div class="chart-title">ลูกค้าที่ซื้อในเดือน (คน)</div>
+              <div class="chart-container"><canvas id="chart-buyers"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
-              <div class="chart-title-row">
-                <div class="chart-title" style="margin-bottom:0;">ลูกค้าเก่า vs ลูกค้าใหม่</div>
-                <button type="button" class="chart-pct-toggle" id="proportion-toggle-retnew" onclick="toggleRetNewProportion()">% Proportion</button>
-              </div>
-              <div class="chart-container"><canvas id="chart-ret-new-stacked"></canvas></div>
+              <div class="chart-title">ลูกค้าสะสม (คน)</div>
+              <div class="chart-container"><canvas id="chart-allcustomer"></canvas></div>
+            </div>
+
+            <div class="chart-box grid-span-1">
+              <div class="chart-title">ยอดขาย (บาท)</div>
+              <div class="chart-container"><canvas id="chart-sales"></canvas></div>
+            </div>
+
+            <div class="chart-box grid-span-1">
+              <div class="chart-title">ออเดอร์ (ออเดอร์)</div>
+              <div class="chart-container"><canvas id="chart-orders"></canvas></div>
+            </div>
+
+            <div class="chart-box grid-span-1">
+              <div class="chart-title">AOV (บาท/ออเดอร์)</div>
+              <div class="chart-container"><canvas id="chart-aov"></canvas></div>
+            </div>
+
+            <div class="chart-box grid-span-1">
+              <div class="chart-title">SPH (บาท/หัว)</div>
+              <div class="chart-container"><canvas id="chart-sph"></canvas></div>
+            </div>
+
+            <div class="chart-box grid-span-1">
+              <div class="chart-title">Frequency (ครั้ง/หัว)</div>
+              <div class="chart-container"><canvas id="chart-frequency"></canvas></div>
             </div>
 
             <div class="chart-box grid-span-1">
