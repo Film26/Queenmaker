@@ -254,7 +254,7 @@ function memInjectStyles() {
     .mem-tier-name { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 20px; font-weight: 800; color: #1e293b; }
     .mem-tier-band { background: var(--tier-band); padding: 14px 18px; font-size: 12.5px; color: #475569; line-height: 1.6; min-height: 64px; display: flex; flex-direction: column; justify-content: center; }
     .mem-tier-band b { color: var(--tier-fg); }
-    .mem-tier-price { padding: 18px 18px 6px; font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 30px; font-weight: 800; color: var(--tier-fg); line-height: 1; }
+    .mem-tier-price { padding: 18px 18px 6px; font-family: 'Bai Jamjuree', sans-serif; font-size: 30px; font-weight: 700; color: var(--tier-fg); line-height: 1; }
     .mem-tier-price small { display: block; margin-top: 6px; font-family: 'Bai Jamjuree', sans-serif; font-size: 11.5px; font-weight: 500; color: #94a3b8; }
     .mem-tier-list { list-style: none; margin: 10px 0 0; padding: 0 22px; text-align: left; flex: 1; }
     .mem-tier-list li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px dashed #e2e8f0; font-size: 13px; color: #475569; }
