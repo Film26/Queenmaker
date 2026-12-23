@@ -12,7 +12,7 @@
 //   Diamond (ไม่มีระดับถัดไป) อยู่ท้าย
 // - ผู้ดูแล (Assign): Role ที่มีสิทธิ์ assign ย้ายลูกค้าไปให้แอดมินอีกคนดูแลได้ (ทีละคนหรือหลายคน) - ย้ายจริง: แอดมินใหม่เห็นลูกค้า
 //   และประวัติทั้งหมด แอดมินเดิมไม่เห็นแล้ว (กรองที่เซิร์ฟเวอร์ lib/assignStore.js)
-// - โน้ต/สถานะที่บันทึก เข้าแท็บ "Membership" ของชีต CRM ที่เชื่อมไว้ด้วย (lib/membershipSheet.js)
+// - Note/สถานะที่บันทึก เข้าแท็บ "Membership12M" ของชีต CRM ที่เชื่อมไว้ด้วย (lib/membershipSheet.js)
 
 // เรียงจากระดับสูงสุดลงมา (สีตามเกณฑ์ Customer Tier): color = สีแท่ง/กรอบ, fg = สีตัวอักษร, soft/band = พื้นอ่อน
 const MEMBERSHIP_TIERS = [
@@ -42,7 +42,7 @@ const MEMBERSHIP_PAGE_SIZE = 20;
 const MEMBERSHIP_NEAR_UPGRADE = 0.8;
 
 // customer = id ของลูกค้าที่เปิดดูรายละเอียดอยู่ (null = หน้ารายชื่อ), historyAll = แสดงประวัติออเดอร์ครบทุกรายการ
-// notes = โน้ตของแต่ละ Member จาก /api/notes (null = ยังไม่โหลด) - คีย์คือ id ของ Member (getCustomerUniqueId)
+// notes = Note ของแต่ละ Member จาก /api/notes (null = ยังไม่โหลด) - คีย์คือ id ของ Member (getCustomerUniqueId)
 // period = ช่วงที่ดู ('rolling' | 'ytd'), year = ปีที่ดูเมื่อเลือก ytd, seg1/seg2 = ตัวกรอง Segment ของตาราง
 // statusOptions = ตัวเลือกคอลัมน์สถานะ (/api/notes/status-options), assignments = ผู้ดูแลที่ถูกย้าย (/api/notes?resource=assign)
 // owner = ตัวกรองผู้ดูแล, selected = ลูกค้าที่ติ๊กไว้สำหรับมอบหมายทีละหลายคน
@@ -432,7 +432,7 @@ function memInjectStyles() {
 // --tier = สีแท่ง/กรอบ, --tier-fg = สีตัวอักษร/ไอคอน (Member สีอ่อนมาก จึงใช้ตัวอักษรเข้มกว่าแยกต่างหาก)
 const memTierVars = (t) => `--tier:${t.color}; --tier-soft:${t.soft}; --tier-fg:${t.fg}; --tier-band:${t.band}; --tier-on:${t.onBar};`;
 
-// Super Admin/CEO/Manager เห็นทั้งหน้า - Sales Admin เห็นเฉพาะตารางรายชื่อสมาชิกและเพิ่มโน้ตได้ (ไม่มีการ์ดสรุป/หน้ารายละเอียด)
+// Super Admin/CEO/Manager เห็นทั้งหน้า - Sales Admin เห็นเฉพาะตารางรายชื่อสมาชิกและเพิ่ม Note ได้ (ไม่มีการ์ดสรุป/หน้ารายละเอียด)
 // ระดับสิทธิ์มาจากเซิร์ฟเวอร์ (lib/userStore.js membershipLevel ผ่าน /api/auth/me)
 function memFullAccess() { return !!window.currentUser && window.currentUser.membershipLevel === 'full'; }
 
@@ -569,14 +569,14 @@ function renderMembership() {
             <option value="next"${memState.sort === 'next' ? ' selected' : ''}>เรียง: ระดับถัดไป (น้อยไปมาก)</option>
             <option value="next-desc"${memState.sort === 'next-desc' ? ' selected' : ''}>เรียง: ระดับถัดไป (มากไปน้อย)</option>
           </select>
-          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนรายชื่อสมาชิกทั้งหมด (Rolling 12 เดือน เรียงตามลำดับความสำคัญ) พร้อมสถานะและโน้ต ลงแท็บ Membership ของชีต CRM ที่เชื่อมไว้"><i class="fas fa-table"></i> อัปเดตชีต Membership</button>` : ''}
+          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนลูกค้าทุกคน (เรียงตามลำดับความสำคัญ) พร้อมยอด 12 เดือน ยอด YTD สถานะ และ Note ลงแท็บ Membership12M ของชีต CRM ที่เชื่อมไว้"><i class="fas fa-table"></i> อัปเดตชีต Membership12M</button>` : ''}
         </div>
       </div>
       <div id="mem-bulk"></div>
       <div class="mem-table-wrap"><table class="mem-table">
         <thead><tr>${memCanAssign() ? '<th><input type="checkbox" class="mem-check" id="mem-check-page" onclick="memTogglePage(this.checked)" aria-label="เลือกทั้งหน้า"></th>' : ''}<th>Member</th><th title="คิดจากยอดซื้อ 12 เดือนย้อนหลัง">Tier (Rolling)</th><th>Group</th>${full.showYtdTier ? '<th class="num">ยอด 12 เดือน</th>' : ''}<th class="num">ยอดซื้อ ${full.label}</th>${full.showYtdTier ? '<th title="ถ้าคิดจากยอดตั้งแต่ต้นปีอย่างเดียว">Tier (YTD)</th>' : ''}<th class="num">ออเดอร์</th><th class="num">ยอดต่อบิล</th><th>ซื้อล่าสุด</th><th title="Standard Period">Segment 1</th><th title="Dynamic Refill - ดูรอบเติมทีละสินค้า">Segment 2</th><th title="สินค้าที่ถึงรอบเติม (Segment 2 ของสินค้านั้นเป็น REFILL)">สินค้าใกล้หมด</th><th>ช่องทางล่าสุด</th><th title="แอดมินของออเดอร์ล่าสุด">แอดมินล่าสุด</th>
           <th class="mem-th-sort${memState.sort === 'next' || memState.sort === 'next-desc' ? ' active' : ''}" onclick="memToggleNextSort()" title="คลิกเพื่อเรียงตามยอดที่ต้องซื้อเพิ่ม (น้อยไปมาก / มากไปน้อย)">ระดับถัดไป <i class="fas ${memState.sort === 'next' ? 'fa-sort-up' : memState.sort === 'next-desc' ? 'fa-sort-down' : 'fa-sort'}"></i></th>
-          ${memCanAssign() ? '<th title="แอดมินที่ดูแลลูกค้าคนนี้ (มอบหมายแล้ว = ย้ายจากแอดมินตามออเดอร์)">ผู้ดูแล</th>' : ''}<th>สถานะ</th><th>โน้ต</th><th title="คนที่บันทึกโน้ต/สถานะล่าสุด">ติดต่อล่าสุด</th></tr></thead>
+          ${memCanAssign() ? '<th title="แอดมินที่ดูแลลูกค้าคนนี้ (มอบหมายแล้ว = ย้ายจากแอดมินตามออเดอร์)">ผู้ดูแล</th>' : ''}<th>สถานะ</th><th>Note</th><th title="คนที่บันทึก Note/สถานะล่าสุด">ติดต่อล่าสุด</th></tr></thead>
         <tbody id="mem-tbody"></tbody>
       </table></div>
       <div class="mem-pager" id="mem-pager"></div>
@@ -707,15 +707,15 @@ function memToggleNextSort() {
   renderMembership();
 }
 
-// ===== โน้ต / สถานะ / ผู้ดูแล ของ Member (api/notes - เก็บในระบบ) =====
-// "ติดต่อล่าสุด" = ชื่อคนที่บันทึกโน้ต/สถานะล่าสุด (เซิร์ฟเวอร์ใส่จากบัญชีที่ login ไม่ได้มาจากเบราว์เซอร์)
+// ===== Note / สถานะ / ผู้ดูแล ของ Member (api/notes - เก็บในระบบ) =====
+// "ติดต่อล่าสุด" = ชื่อคนที่บันทึก Note/สถานะล่าสุด (เซิร์ฟเวอร์ใส่จากบัญชีที่ login ไม่ได้มาจากเบราว์เซอร์)
 let memNotesLoading = false;
 const memGetJson = (url) => fetch(url, { credentials: 'same-origin' }).then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)));
 function memLoadNotes() {
   if (memState.notes || memNotesLoading) return;
   memNotesLoading = true;
   Promise.all([
-    memGetJson('/api/notes').catch(err => { console.error('[Membership] โหลดโน้ตไม่สำเร็จ', err); return {}; }),
+    memGetJson('/api/notes').catch(err => { console.error('[Membership] โหลด Note ไม่สำเร็จ', err); return {}; }),
     memGetJson('/api/notes/status-options').catch(() => []),
     memGetJson('/api/notes?resource=assign').then(d => d.assignments || {}).catch(() => ({}))
   ]).then(([notes, options, assignments]) => {
@@ -750,21 +750,21 @@ function memNoteDateText(iso) {
 function memContactText(id) {
   const n = memNoteOf(id);
   if (!n || !n.updatedBy) return '<span style="color:#cbd5e1;">-</span>';
-  return `<span title="บันทึกโน้ตล่าสุด ${memEsc(memNoteDateText(n.updatedAt))}">${memEsc(n.updatedBy)}</span>`;
+  return `<span title="บันทึก Note ล่าสุด ${memEsc(memNoteDateText(n.updatedAt))}">${memEsc(n.updatedBy)}</span>`;
 }
 
-// ช่องพิมพ์โน้ต: กด Enter หรือคลิกออกนอกช่อง = บันทึก (เฉพาะเมื่อข้อความเปลี่ยน)
+// ช่องพิมพ์ Note: กด Enter หรือคลิกออกนอกช่อง = บันทึก (เฉพาะเมื่อข้อความเปลี่ยน)
 function memNoteInput(id, cls) {
   const n = memNoteOf(id);
   const loading = memState.notes === null;
   return `<input type="text" class="${cls}" data-id="${memEsc(id)}" value="${memEsc(n ? n.note : '')}" maxlength="5000"
-    placeholder="${loading ? 'กำลังโหลด...' : 'เพิ่มโน้ต...'}" ${loading ? 'disabled' : ''} aria-label="โน้ตของ Member"
-    title="${memEsc(n && n.note ? n.note : 'พิมพ์โน้ต แล้วกด Enter เพื่อบันทึก')}"
+    placeholder="${loading ? 'กำลังโหลด...' : 'เพิ่ม Note...'}" ${loading ? 'disabled' : ''} aria-label="Note ของ Member"
+    title="${memEsc(n && n.note ? n.note : 'พิมพ์ Note แล้วกด Enter เพื่อบันทึก')}"
     onclick="event.stopPropagation()" onkeydown="event.stopPropagation(); if(event.key==='Enter'){this.blur()}"
     onchange="memSaveNote(this.dataset.id, this.value, this)">`;
 }
 
-// statuses: undefined = คงสถานะเดิม / text: undefined = คงโน้ตเดิม - บันทึกแล้วส่งแถวของ Member คนนี้ไปที่แท็บ Membership ของชีตด้วย
+// statuses: undefined = คงสถานะเดิม / text: undefined = คง Note เดิม - บันทึกแล้วส่งแถวของ Member คนนี้ไปที่แท็บ Membership ของชีตด้วย
 function memSaveNote(id, text, input, statuses) {
   const base = memCache.base;
   const c = base && base.byId.get(id);
@@ -772,7 +772,7 @@ function memSaveNote(id, text, input, statuses) {
   const prev = memNoteOf(id);
   if (input) input.disabled = true;
   const toast = memToast;
-  const what = text === undefined ? 'สถานะ' : 'โน้ต';
+  const what = text === undefined ? 'สถานะ' : ' Note ';
   fetch('/api/notes', {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -788,8 +788,8 @@ function memSaveNote(id, text, input, statuses) {
     const sheet = saved.sheet || {};
     delete saved.sheet;
     memState.notes = Object.assign({}, memState.notes, { [id]: saved });
-    if (sheet.status === 'error') toast('บันทึก' + what + 'แล้ว แต่อัปเดตชีต Membership ไม่ได้: ' + sheet.error, 'error');
-    else toast('บันทึก' + what + 'แล้ว' + (sheet.status === 'ok' ? ' (อัปเดตชีต Membership แล้ว)' : ''), 'success');
+    if (sheet.status === 'error') toast('บันทึก' + what + 'แล้ว แต่อัปเดตชีต Membership12M ไม่ได้: ' + sheet.error, 'error');
+    else toast('บันทึก' + what + 'แล้ว' + (sheet.status === 'ok' ? ' (อัปเดตชีต Membership12M แล้ว)' : ''), 'success');
     renderMembership();
   }).catch(err => {
     toast('บันทึก' + what + 'ไม่สำเร็จ: ' + err.message, 'error');
@@ -797,7 +797,7 @@ function memSaveNote(id, text, input, statuses) {
   });
 }
 
-// กล่องโน้ตในหน้ารายละเอียด Member
+// กล่อง Note ในหน้ารายละเอียด Member
 function memSaveProfileNote(id) {
   const box = document.getElementById('mem-pf-note');
   if (box) memSaveNote(id, box.value, box);
@@ -948,10 +948,10 @@ function memRenderProfile(container, c, full) {
     <div class="mem-pf-summary"><b><i class="fas fa-lightbulb" style="color:#d95f1d;"></i> สรุปลูกค้า</b>${summary.map(t => `<div>${t}</div>`).join('')}</div>
 
     <div class="mem-panel mem-pf-note">
-      <div class="mem-panel-title">โน้ต</div>
-      <p class="mem-panel-sub">${note && note.updatedBy ? `ติดต่อล่าสุด <b>${memEsc(note.updatedBy)}</b> · บันทึกล่าสุด ${memEsc(memNoteDateText(note.updatedAt))}` : 'ยังไม่มีโน้ต'}</p>
+      <div class="mem-panel-title">Note</div>
+      <p class="mem-panel-sub">${note && note.updatedBy ? `ติดต่อล่าสุด <b>${memEsc(note.updatedBy)}</b> · บันทึกล่าสุด ${memEsc(memNoteDateText(note.updatedAt))}` : 'ยังไม่มี Note'}</p>
       <textarea id="mem-pf-note" maxlength="5000" placeholder="${memState.notes === null ? 'กำลังโหลด...' : 'พิมพ์บันทึกการติดต่อ Member...'}" ${memState.notes === null ? 'disabled' : ''}>${memEsc(note ? note.note : '')}</textarea>
-      <div style="text-align:right; margin-top:10px;"><button type="button" class="mem-pf-save" onclick="memSaveProfileNote(this.dataset.id)" data-id="${memEsc(c.id)}" ${memState.notes === null ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i> บันทึกโน้ต</button></div>
+      <div style="text-align:right; margin-top:10px;"><button type="button" class="mem-pf-save" onclick="memSaveProfileNote(this.dataset.id)" data-id="${memEsc(c.id)}" ${memState.notes === null ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i> บันทึก Note</button></div>
     </div>
 
     <div class="mem-pf-kpis">
@@ -1027,7 +1027,7 @@ function getMembershipExportRows() {
     'ระดับถัดไป': m.next ? m.next.name : '-',
     'ยอดที่ต้องซื้อเพิ่ม': m.next ? Math.round(m.toNext * 100) / 100 : 0,
     'สถานะ': memStatusOf(m.id),
-    'โน้ต': memNoteOf(m.id) ? memNoteOf(m.id).note : '',
+    'Note': memNoteOf(m.id) ? memNoteOf(m.id).note : '',
     'ติดต่อล่าสุด': memNoteOf(m.id) ? memNoteOf(m.id).updatedBy : ''
   }, full.showYtdTier ? { 'Tier (YTD)': m.ytdTier.name } : {}));
 }
@@ -1126,33 +1126,51 @@ function memAssignSelected(adminName) {
   }).catch(err => memToast('มอบหมายไม่สำเร็จ: ' + err.message, 'error'));
 }
 
-// ===== แท็บ Membership ของชีต CRM (lib/membershipSheet.js) =====
-// แถวของ Member หนึ่งคน (Tier/ยอดคิดจาก Rolling 12 เดือนเสมอ) - โน้ต/สถานะ/ผู้ดูแล เซิร์ฟเวอร์ใส่เองจากที่บันทึกไว้
-function memSheetRow(m) {
+// ===== แท็บ Membership12M ของชีต CRM (lib/membershipSheet.js) =====
+// ลูกค้าทุกคนในข้อมูล (ไม่ขึ้นกับช่วง/ตัวกรองที่เลือกอยู่): ยอด/ออเดอร์/ยอดต่อบิล/Tier ของ Rolling 12 เดือน, ยอดและ Tier ของ YTD
+// ปีล่าสุดในข้อมูล - สถานะ/Note/ติดต่อล่าสุด/ผู้ดูแล เซิร์ฟเวอร์ใส่เองจากที่บันทึกไว้
+function memSheetContext() {
+  buildMembershipData();
+  const base = memCache.base;
+  const now = new Date();
+  const latest = base.latest || { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+  return { base, latest, rollWin: memRollingWindow(latest), ytdWin: { from: { y: latest.y, m: 1, d: 1 }, to: latest } };
+}
+function memSheetMember(c, ctx) {
+  const roll = memSumWindow(c, ctx.rollWin), ytd = memSumWindow(c, ctx.ytdWin);
+  const tier = memTierOf(roll.spend, c.group);
+  const tierIdx = MEMBERSHIP_TIERS.indexOf(tier);
+  const next = tierIdx > 0 ? MEMBERSHIP_TIERS[tierIdx - 1] : null;
+  const toNext = next ? Math.max(0, c.group.mins[next.id] - roll.spend) : 0;
+  const seg = memSegmentsOf(c, ctx.latest);
   return {
-    customerKey: m.id, member: m.name, phone: m.phone, tier: m.tier.name, group: m.group.name, spend: m.tierSpend,
-    next: m.next ? 'อีก ' + Math.round(m.toNext).toLocaleString('th-TH') + ' บาท → ' + m.next.name : 'ระดับสูงสุด',
-    seg1: m.seg1, seg2: m.seg2, refill: m.refill.join(', '), lastChannel: m.lastChannel === '-' ? '' : m.lastChannel, lastAdmin: m.lastAdmin
+    // ใช้เรียงลำดับความสำคัญ (memPriorityCompare)
+    id: c.id, tier, next, toNext, seg2: seg.segment2, spend: roll.spend,
+    row: {
+      customerKey: c.id, member: c.name, phone: c.phone, tier: tier.name, group: c.group.name, ytdYear: ctx.latest.y,
+      spend: roll.spend, spendYtd: ytd.spend, ytdTier: ytd.spend > 0 ? memTierOf(ytd.spend, c.group).name : '-',
+      orders: roll.orders, aov: roll.orders ? roll.spend / roll.orders : 0, last: memDateText(c.last),
+      seg1: seg.segment1, seg2: seg.segment2, refill: seg.refill.join(', '),
+      lastChannel: c.lastChannel === '-' ? '' : c.lastChannel, lastAdmin: c.lastAdmin,
+      next: next ? 'อีก ' + Math.round(toNext).toLocaleString('th-TH') + ' บาท → ' + next.name : 'ระดับสูงสุด'
+    }
   };
 }
 function memSheetRowOf(id) {
-  const data = buildMembershipData();
-  const m = data.members.find(x => x.id === id);
-  return m ? memSheetRow(m) : null;
+  const ctx = memSheetContext();
+  const c = ctx.base.byId.get(id);
+  return c ? memSheetMember(c, ctx).row : null;
 }
-// สมาชิกทั้งหมดของ Rolling 12 เดือน เรียงตามลำดับความสำคัญ (ไม่ขึ้นกับตัวกรองที่เลือกอยู่)
-function memRollingPriorityList() {
-  const prev = memState.period;
-  memState.period = 'rolling';
-  const members = buildMembershipData().members.slice().sort(memPriorityCompare);
-  memState.period = prev;
-  return members;
+// ลูกค้าทุกคน เรียงตามลำดับความสำคัญเหมือนหน้ารายชื่อ
+function memSheetAllRows() {
+  const ctx = memSheetContext();
+  return ctx.base.customers.map(c => memSheetMember(c, ctx)).sort(memPriorityCompare).map(x => x.row);
 }
 const MEMBERSHIP_SHEET_CHUNK = 3000;
 async function memSyncSheet() {
   const btn = document.getElementById('mem-sheet-btn');
-  const rows = memRollingPriorityList().map(memSheetRow);
-  if (!rows.length) { memToast('ยังไม่มีสมาชิก', 'error'); return; }
+  const rows = memSheetAllRows();
+  if (!rows.length) { memToast('ยังไม่มีข้อมูลลูกค้า', 'error'); return; }
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังอัปเดตชีต...'; }
   try {
     for (let i = 0; i < rows.length; i += MEMBERSHIP_SHEET_CHUNK) {
@@ -1166,11 +1184,11 @@ async function memSyncSheet() {
       if (sheet.status === 'none') throw new Error('ยังไม่ได้เชื่อมลิงก์ Google Sheet ของ CRM (Settings > Import Data)');
       if (sheet.status !== 'ok') throw new Error(sheet.error || 'เขียนชีตไม่สำเร็จ');
     }
-    memToast('อัปเดตแท็บ Membership ในชีตแล้ว (' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
+    memToast('อัปเดตแท็บ Membership12M ในชีตแล้ว (ลูกค้า ' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
   } catch (err) {
-    memToast('อัปเดตชีต Membership ไม่สำเร็จ: ' + err.message, 'error');
+    memToast('อัปเดตชีต Membership12M ไม่สำเร็จ: ' + err.message, 'error');
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership12M'; }
   }
 }
 

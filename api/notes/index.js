@@ -9,7 +9,7 @@
 //   PUT { keys: [customerKey], adminName } -> move those customers to adminName ('' = back to the admin of
 //        their orders) - needs the 'assign' permission (lib/permissions.js)
 // ?resource=sheet
-//   POST { mode: 'replace'|'append', rows } -> rewrite the Membership tab of the CRM sheet in chunks
+//   POST { mode: 'replace'|'append', rows } -> rewrite the Membership12M tab of the CRM sheet in chunks
 //        (full MEMBERSHIP access only)
 // Kept in this one file so the project stays under the Vercel Hobby plan's serverless function limit.
 // updatedBy / assignedBy are always stamped from the session, never trusted from the request body.
