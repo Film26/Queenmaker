@@ -9,8 +9,11 @@
 //   PUT { keys: [customerKey], adminName } -> move those customers to adminName ('' = back to the admin of
 //        their orders) - needs the 'assign' permission (lib/permissions.js)
 // ?resource=sheet
-//   POST { mode: 'replace'|'append', rows } -> rewrite the Membership Google Sheet in chunks
-//        (full MEMBERSHIP access only)
+//   GET -> { fingerprint, syncedAt, busy } of the last full refresh (the page refreshes when its data differs)
+//   POST { mode: 'replace'|'append', rows, done, fingerprint } -> rewrite the Membership Google Sheet in chunks
+//        ('replace' first claims the refresh - { sheet: { status: 'busy' } } while another one is under way;
+//        done = last chunk, fingerprint = the data it was written from)
+//        (full MEMBERSHIP access and the whole org's data, i.e. not a Sales Admin, whose data is their own only)
 // Kept in this one file so the project stays under the Vercel Hobby plan's serverless function limit.
 // updatedBy / assignedBy are always stamped from the session, never trusted from the request body.
 const notesStore = require('../../lib/notesStore');
@@ -43,12 +46,17 @@ async function handleAssign(req, res, sessionUser) {
 }
 
 async function handleSheet(req, res, sessionUser) {
+  if (sessionUser.membershipLevel !== 'full' || sessionUser.role === 'Sales Admin') return forbidden(req, res, sessionUser);
+  const orgId = sessionUser.orgId;
+  if (req.method === 'GET') return res.status(200).json(await membershipSheet.syncState(orgId));
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-  if (sessionUser.membershipLevel !== 'full') return forbidden(req, res, sessionUser);
-  const { mode, rows } = req.body || {};
+  const { mode, rows, done, fingerprint } = req.body || {};
   if (mode !== 'replace' && mode !== 'append') return res.status(400).json({ error: 'Invalid mode' });
-  const notes = await notesStore.loadNotes(sessionUser.orgId);
-  const sheet = await membershipSheet.write(sessionUser.orgId, mode, rows, notes);
+  if (mode === 'replace' && !(await membershipSheet.claim(orgId))) return res.status(200).json({ sheet: { status: 'busy' } });
+  const notes = await notesStore.loadNotes(orgId);
+  const sheet = await membershipSheet.write(orgId, mode, rows, notes);
+  if (sheet.status !== 'ok') await membershipSheet.finish(orgId, null);
+  else if (done) await membershipSheet.finish(orgId, typeof fingerprint === 'string' ? fingerprint : '');
   if (mode === 'replace') await auditLog.append({ type: 'membership_sheet_updated', userId: sessionUser.id, username: sessionUser.username, ip: getClientIp(req) });
   return res.status(200).json({ sheet });
 }

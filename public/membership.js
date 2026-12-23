@@ -571,7 +571,7 @@ function renderMembership() {
             <option value="next"${memState.sort === 'next' ? ' selected' : ''}>เรียง: ระดับถัดไป (น้อยไปมาก)</option>
             <option value="next-desc"${memState.sort === 'next-desc' ? ' selected' : ''}>เรียง: ระดับถัดไป (มากไปน้อย)</option>
           </select>
-          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนลูกค้าทุกคน (เรียงตามลำดับความสำคัญ) พร้อมยอด 12 เดือน สถานะ และ Note ลงชีต Google Membership"><i class="fas fa-table"></i> อัปเดตชีต Membership</button>` : ''}
+          ${memSheetCanSync() ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนลูกค้าทุกคน (เรียงตามลำดับความสำคัญ) พร้อมยอด 12 เดือน สถานะ และ Note ลงชีต Google Membership"><i class="fas fa-table"></i> อัปเดตชีต Membership</button>` : ''}
         </div>
       </div>
       <div id="mem-bulk"></div>
@@ -1169,32 +1169,88 @@ function memSheetAllRows() {
   return ctx.base.customers.map(c => memSheetMember(c, ctx)).sort(memPriorityCompare).map(x => x.row);
 }
 const MEMBERSHIP_SHEET_CHUNK = 3000;
-async function memSyncSheet() {
+// เปลี่ยนเลขนี้เมื่อคอลัมน์/วิธีคำนวณในชีตเปลี่ยน -> ชีตเขียนใหม่ทั้งหมดอัตโนมัติ
+const MEMBERSHIP_SHEET_VERSION = 'v1';
+// เขียนชีตทั้งหมด: opts.auto = อัปเดตเองเบื้องหลัง (ไม่แจ้งเมื่อสำเร็จ), opts.fingerprint = ข้อมูลชุดที่ใช้เขียน
+// -> 'ok' | 'busy' (มีคนอื่นกำลังอัปเดตอยู่) | 'none' | 'error'
+async function memSyncSheet(opts) {
+  opts = opts || {};
   const btn = document.getElementById('mem-sheet-btn');
   const rows = memSheetAllRows();
-  if (!rows.length) { memToast('ยังไม่มีข้อมูลลูกค้า', 'error'); return; }
+  if (!rows.length) { if (!opts.auto) memToast('ยังไม่มีข้อมูลลูกค้า', 'error'); return 'error'; }
+  const fingerprint = opts.fingerprint || memSheetFingerprint();
+  const label = '<i class="fas fa-table"></i> อัปเดตชีต Membership';
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังอัปเดตชีต...'; }
+  memSheetSync.running = true;
   try {
     for (let i = 0; i < rows.length; i += MEMBERSHIP_SHEET_CHUNK) {
+      const done = i + MEMBERSHIP_SHEET_CHUNK >= rows.length;
       const res = await fetch('/api/notes?resource=sheet', {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: i === 0 ? 'replace' : 'append', rows: rows.slice(i, i + MEMBERSHIP_SHEET_CHUNK) })
+        body: JSON.stringify({ mode: i === 0 ? 'replace' : 'append', rows: rows.slice(i, i + MEMBERSHIP_SHEET_CHUNK), done, fingerprint })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
       const sheet = data.sheet || {};
-      if (sheet.status === 'none') throw new Error('ยังไม่ได้เชื่อมลิงก์ Google Sheet ของ CRM (Settings > Import Data)');
+      if (sheet.status === 'busy') { if (!opts.auto) memToast('กำลังอัปเดตชีต Membership อยู่แล้ว กรุณารอสักครู่', 'info'); return 'busy'; }
+      if (sheet.status === 'none') {
+        if (!opts.auto) memToast('ยังไม่ได้เชื่อมลิงก์ Google Sheet ของ CRM (Settings > Import Data) จึงยังเขียนชีต Membership ไม่ได้', 'error');
+        return 'none';
+      }
       if (sheet.status !== 'ok') throw new Error(sheet.error || 'เขียนชีตไม่สำเร็จ');
     }
-    memToast('อัปเดตชีต Membership แล้ว (ลูกค้า ' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
+    memSheetSync.fingerprint = fingerprint;
+    if (!opts.auto) memToast('อัปเดตชีต Membership แล้ว (ลูกค้า ' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
+    return 'ok';
   } catch (err) {
     memToast('อัปเดตชีต Membership ไม่สำเร็จ: ' + err.message, 'error');
+    return 'error';
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership'; }
+    memSheetSync.running = false;
+    if (btn) { btn.disabled = false; btn.innerHTML = label; }
   }
 }
 
+// ===== ชีต Membership อัปเดตเอง =====
+// ทุกครั้งที่ข้อมูลหลัก (Raw Data) โหลด/เปลี่ยน (dashboard.html applyFilters) ผู้ที่เห็นข้อมูลทั้งหมด (สิทธิ์ MEMBERSHIP เต็ม
+// และไม่ใช่ Sales Admin ซึ่งเห็นเฉพาะลูกค้าของตัวเอง) จะเขียนลูกค้าทุกคนลงชีตให้เอง เมื่อข้อมูลต่างจากที่เขียนไว้ล่าสุด
+// (เซิร์ฟเวอร์จำ fingerprint และให้อัปเดตได้ทีละคน) - Note/สถานะ อัปเดตเฉพาะแถวของลูกค้าคนนั้นทันทีที่บันทึก
+const memSheetSync = { timer: null, running: false, fingerprint: '', failed: '' };
+function memSheetCanSync() {
+  const u = window.currentUser;
+  return !!u && u.membershipLevel === 'full' && u.role !== 'Sales Admin';
+}
+function memSheetFingerprint() {
+  const rows = window.rawData || (typeof rawData !== 'undefined' ? rawData : []);
+  const ctx = memSheetContext();
+  let total = 0;
+  rows.forEach(r => { total += getRowRevenueOrZero(r); });
+  const l = ctx.base.latest;
+  return [MEMBERSHIP_SHEET_VERSION, rows.length, ctx.base.customers.length, l ? l.y + '-' + l.m + '-' + l.d : '', Math.round(total)].join('|');
+}
+function memAutoSyncSheet() {
+  if (!memSheetCanSync()) return;
+  clearTimeout(memSheetSync.timer);
+  memSheetSync.timer = setTimeout(async () => {
+    try {
+      const rows = window.rawData || (typeof rawData !== 'undefined' ? rawData : []);
+      if (memSheetSync.running || !rows.length) return;
+      const fp = memSheetFingerprint();
+      if (fp === memSheetSync.fingerprint || fp === memSheetSync.failed) return;
+      const res = await fetch('/api/notes?resource=sheet', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const state = await res.json();
+      if (state.fingerprint === fp) { memSheetSync.fingerprint = fp; return; }
+      if (state.busy) { memSheetSync.timer = setTimeout(memAutoSyncSheet, 60000); return; } // ลองใหม่ภายหลัง
+      const result = await memSyncSheet({ auto: true, fingerprint: fp });
+      if (result === 'error' || result === 'none') memSheetSync.failed = fp; // ไม่วนลองซ้ำกับข้อมูลชุดเดิม (กดปุ่มเองได้)
+      if (result === 'busy') memSheetSync.timer = setTimeout(memAutoSyncSheet, 60000);
+    } catch (e) { console.warn('[membership] auto sheet sync:', e); }
+  }, 4000);
+}
+
 window.renderMembership = renderMembership;
+window.memAutoSyncSheet = memAutoSyncSheet;
 window.memSetOwner = memSetOwner; window.memToggleSelect = memToggleSelect; window.memTogglePage = memTogglePage;
 window.memSelectAllFiltered = memSelectAllFiltered; window.memClearSelection = memClearSelection; window.memAssignSelected = memAssignSelected;
 window.memSyncSheet = memSyncSheet;

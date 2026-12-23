@@ -237,3 +237,12 @@ CREATE TABLE IF NOT EXISTS customer_assignments (
 -- What each user may use, ticked in Settings when adding/editing the user (lib/permissions.js feature ids);
 -- NULL = the role's defaults.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB;
+
+-- The Membership Google Sheet's last full refresh (lib/membershipSheet.js): fingerprint = the data it was written
+-- from, claimed_at = a refresh under way (one at a time per org).
+CREATE TABLE IF NOT EXISTS membership_sheet_sync (
+  org_id TEXT PRIMARY KEY,
+  fingerprint TEXT,
+  synced_at TIMESTAMPTZ,
+  claimed_at TIMESTAMPTZ
+);

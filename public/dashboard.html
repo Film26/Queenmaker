@@ -2708,6 +2708,8 @@
       try { if (document.getElementById('view-retention').style.display === 'block') { refreshRetentionView(); } } catch(e) { console.error(e); }
       // ข้อมูลอัปเดต (นำเข้าใหม่/ชีตที่เชื่อมไว้เปลี่ยน) ตอนเปิดหน้า MEMBERSHIP อยู่ - คำนวณใหม่ทันที
       try { if (document.getElementById('view-membership').style.display === 'block' && typeof renderMembership === 'function') { renderMembership(); } } catch(e) { console.error(e); }
+      // ชีต Membership: เขียนลูกค้าทุกคนให้เองเมื่อข้อมูลหลักเปลี่ยน (public/membership.js memAutoSyncSheet)
+      try { if (typeof memAutoSyncSheet === 'function') { memAutoSyncSheet(); } } catch(e) { console.error(e); }
       try { if (document.getElementById('view-ai-analytics').style.display === 'block' && typeof renderAiAnalytics === 'function') { renderAiAnalytics(getAiAnalyticsData(), getScopedRawData(), { year: filters.Year, month: filters.Month }); } } catch(e) { console.error(e); }
       // หน้า Executive ใช้ execFilters แยกต่างหาก ไม่ได้อยู่ในลูป filteredData ด้านบน - ถ้าไม่เรียกตรงนี้ด้วย
       // การ Import Data/Load Sample ใหม่ตอนที่ค้างอยู่หน้า Executive อยู่แล้ว จะไม่รีเฟรชข้อมูลเลย (ค้าง
@@ -3509,7 +3511,7 @@
   <script src="insighthub.js?v=19"></script>
   <script src="retention.js?v=4"></script>
   <script src="kpisetting.js?v=4"></script>
-  <script src="membership.js?v=17"></script>
+  <script src="membership.js?v=18"></script>
   <script src="api-client.js?v=2"></script>
   <script src="settings.js?v=15"></script>
   <script src="hide-text-icons.js?v=1"></script>
