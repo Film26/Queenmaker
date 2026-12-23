@@ -68,7 +68,8 @@ window.getRefillDaysConfig = function() {
   return __stgRefillCache.value;
 };
 
-// สิทธิ์ตาม Role (Role x ฟังก์ชัน) - public/permissions.js ใช้ร่วมกับเซิร์ฟเวอร์ เก็บใน config คีย์ RolePermissions
+// สิทธิ์เริ่มต้นของแต่ละ Role (public/permissions.js ใช้ร่วมกับเซิร์ฟเวอร์) - ใช้ติ๊กให้ก่อนตอนเพิ่มผู้ใช้/เปลี่ยน Role
+// สิทธิ์จริงของแต่ละคนติ๊กเองได้ในหน้าเพิ่ม/แก้ไขผู้ใช้งาน (เก็บที่ผู้ใช้ users.permissions)
 function stgRolePermissionsResolved() {
   const P = window.QMPermissions;
   const saved = window.AppData && window.AppData.config && window.AppData.config[P.CONFIG_KEY];
@@ -135,9 +136,13 @@ const SETTINGS_ROLE_PERMISSIONS = {
   'Sales Admin': 'ดูเฉพาะข้อมูลของตัวเอง (ตามชื่อแอดมิน) ได้อย่างเดียว (Import/Export ไม่ได้)'
 };
 
-// หน้าที่ของ Role = ฟังก์ชันที่ติ๊กไว้ในตารางสิทธิ์ตาม Role จัดกลุ่มตามหน้าที่ (Dashboard / Membership / ข้อมูล)
-function stgRoleDutyGroups(role) {
-  const perms = stgRolePermissionsResolved()[role] || [];
+// สิทธิ์ของผู้ใช้คนหนึ่ง: Super Admin ได้ทุกอย่าง, ติ๊กไว้เอง = ตามนั้น, ยังไม่เคยติ๊ก = ค่าเริ่มต้นของ Role
+function stgUserPermissions(user) {
+  const P = window.QMPermissions;
+  const saved = window.AppData && window.AppData.config && window.AppData.config[P.CONFIG_KEY];
+  return P.forUser(user.role, user.permissions, saved);
+}
+function stgDutyGroups(perms) {
   const groups = [];
   window.QMPermissions.FEATURES.forEach(f => {
     if (perms.indexOf(f.id) === -1) return;
@@ -147,14 +152,18 @@ function stgRoleDutyGroups(role) {
   });
   return groups;
 }
-function stgRolePermission(role) {
-  if (!window.QMPermissions) return SETTINGS_ROLE_PERMISSIONS[role] || '-';
-  const groups = stgRoleDutyGroups(role);
+// ข้อความสรุปหน้าที่ (เก็บไว้ในช่อง permission ของผู้ใช้)
+function stgPermissionText(perms) {
+  const groups = stgDutyGroups(perms);
   return groups.length ? groups.map(g => g.name + ': ' + g.items.join(', ')).join(' · ') : 'ไม่มีสิทธิ์ใช้งาน';
 }
-function stgRolePermissionHtml(role) {
-  if (!window.QMPermissions) return stgEscapeHtml(stgRolePermission(role));
-  const groups = stgRoleDutyGroups(role);
+function stgRolePermission(role) {
+  if (!window.QMPermissions) return SETTINGS_ROLE_PERMISSIONS[role] || '-';
+  return stgPermissionText(stgRolePermissionsResolved()[role] || []);
+}
+// หน้าที่ในตารางผู้ใช้งาน: ฟังก์ชันที่ใช้ได้ จัดกลุ่มตามหน้าที่ (Dashboard / Membership / ข้อมูล)
+function stgPermissionHtml(perms) {
+  const groups = stgDutyGroups(perms);
   if (!groups.length) return '<span class="stg-mig-sub">ไม่มีสิทธิ์ใช้งาน</span>';
   return groups.map(g => `<div class="stg-duty"><b>${stgEscapeHtml(g.name)}</b> ${g.items.map(i => `<span>${stgEscapeHtml(i)}</span>`).join('')}</div>`).join('');
 }
@@ -1230,7 +1239,6 @@ function stgBuildUsersSection() {
   const users = window.AppData.users || [];
   return `
     ${stgBuildAccessRequestsPanel()}
-    ${stgBuildRoleMatrix()}
     <div class="stg-card">
       <div class="stg-section-toolbar">
         <div>
@@ -1249,7 +1257,7 @@ function stgBuildUsersSection() {
               <th style="text-align:left;">Username</th>
               <th style="text-align:left;">ชื่อ</th>
               <th>Role</th>
-              <th style="text-align:left;" title="ฟังก์ชันที่ Role นี้ใช้ได้ (ตั้งที่ตารางสิทธิ์ตาม Role ด้านบน)">หน้าที่</th>
+              <th style="text-align:left;" title="หน้า/ฟังก์ชันที่ผู้ใช้คนนี้เข้าถึงได้ (ติ๊กเลือกได้ในหน้าแก้ไข)">หน้าที่</th>
               <th>สถานะ</th>
               <th style="width:130px;">จัดการ</th>
             </tr>
@@ -1260,7 +1268,7 @@ function stgBuildUsersSection() {
                 <td style="text-align:left; font-weight:600;">${stgEscapeHtml(u.username)}</td>
                 <td style="text-align:left;">${stgEscapeHtml(u.name)}</td>
                 <td><span class="stg-role-badge">${stgEscapeHtml(u.role)}</span></td>
-                <td style="text-align:left; color:#7a665e; font-size:12px;">${stgRolePermissionHtml(u.role)}${u.role === 'Sales Admin' && u.adminName ? `<div class="stg-duty"><b>ชื่อแอดมิน</b> <span>${stgEscapeHtml(u.adminName)}</span></div>` : ''}</td>
+                <td style="text-align:left; color:#7a665e; font-size:12px;">${window.QMPermissions ? stgPermissionHtml(stgUserPermissions(u)) : stgEscapeHtml(u.permission || '-')}${u.role === 'Sales Admin' && u.adminName ? `<div class="stg-duty"><b>ชื่อแอดมิน</b> <span>${stgEscapeHtml(u.adminName)}</span></div>` : ''}</td>
                 <td>
                   <span class="stg-badge ${u.active ? 'stg-badge-on' : 'stg-badge-off'}" style="cursor:pointer;"
                     title="คลิกเพื่อสลับสถานะ" onclick="stgToggleUserActive('${u.id}')">
@@ -1446,9 +1454,9 @@ window.stgOpenUserModal = function(userId) {
       </select>
     </div>
     <div class="stg-form-group">
-      <label>หน้าที่ (สิทธิ์การเข้าถึง ตาม Role)</label>
-      <div id="stg-user-duties" class="stg-duties-box">${stgRolePermissionHtml(user ? user.role : SETTINGS_ROLES[0])}</div>
-      <p class="stg-mig-sub" style="margin:6px 0 0;">เปลี่ยนสิทธิ์ของ Role ได้ที่ตาราง "สิทธิ์ตาม Role" ในหน้าจัดการผู้ใช้งาน</p>
+      <label>หน้าที่ (เข้าถึงหน้าไหนได้บ้าง)</label>
+      <div id="stg-user-duties" class="stg-duties-box"></div>
+      <p class="stg-mig-sub" style="margin:6px 0 0;">เลือก Role แล้วระบบติ๊กค่าเริ่มต้นของ Role นั้นให้ ปรับเพิ่ม/ลดเองได้ · Super Admin เข้าถึงได้ทุกหน้าเสมอ</p>
     </div>
     <div class="stg-form-group">
       <label>สถานะ</label>
@@ -1464,9 +1472,11 @@ window.stgOpenUserModal = function(userId) {
   // ช่องหน้าที่/สิทธิ์กลับเป็นค่า default ของ Role ด้วย ถ้าเรียกตอนเปิด modal จะทับข้อความที่เคย custom ไว้
   const adminNameGroup = document.getElementById('stg-user-adminname-group');
   if (adminNameGroup) adminNameGroup.style.display = roleSelect.value === 'Sales Admin' ? '' : 'none';
+  const duties = document.getElementById('stg-user-duties');
+  // แก้ไข = สิทธิ์ปัจจุบันของผู้ใช้ / เพิ่มใหม่ = ค่าเริ่มต้นของ Role ที่เลือก
+  if (duties) duties.innerHTML = stgPermissionChecklist(roleSelect.value, user ? stgUserPermissions(user) : stgRolePermissionsResolved()[roleSelect.value]);
   roleSelect.onchange = () => {
-    const duties = document.getElementById('stg-user-duties');
-    if (duties) duties.innerHTML = stgRolePermissionHtml(roleSelect.value);
+    if (duties) duties.innerHTML = stgPermissionChecklist(roleSelect.value, stgRolePermissionsResolved()[roleSelect.value]);
     if (adminNameGroup) adminNameGroup.style.display = roleSelect.value === 'Sales Admin' ? '' : 'none';
   };
 
@@ -1483,7 +1493,10 @@ function stgSaveUserModal(userId) {
   const role = document.getElementById('stg-user-role').value;
   const adminNameRaw = document.getElementById('stg-user-adminname')?.value.trim() || '';
   const adminName = role === 'Sales Admin' ? adminNameRaw : null;
-  const permission = stgRolePermission(role); // ข้อความสรุปหน้าที่ (สิทธิ์จริงมาจากตารางสิทธิ์ตาม Role)
+  // หน้าที่ที่ติ๊กไว้ (Super Admin ได้ทุกอย่างเสมอ = ไม่เก็บรายการ)
+  const permissions = role === 'Super Admin' ? null
+    : Array.from(document.querySelectorAll('#stg-user-duties .stg-perm-check:checked')).map(cb => cb.dataset.feature);
+  const permission = stgPermissionText(role === 'Super Admin' ? window.QMPermissions.FEATURE_IDS : permissions); // ข้อความสรุป
   const active = document.getElementById('stg-user-active').value === '1';
 
   if (!isEdit && !username) { stgToast('กรุณากรอก Username', 'error'); return; }
@@ -1497,7 +1510,7 @@ function stgSaveUserModal(userId) {
   if (isEdit) {
     const idx = users.findIndex(x => x.id === userId);
     if (idx < 0) return;
-    const updated = Object.assign({}, users[idx], { name, role, adminName, permission, active });
+    const updated = Object.assign({}, users[idx], { name, role, adminName, permission, permissions, active });
     if (password) updated.password = password;
     users[idx] = updated;
   } else {
@@ -1505,7 +1518,7 @@ function stgSaveUserModal(userId) {
       stgToast('Username นี้ถูกใช้งานแล้ว', 'error');
       return;
     }
-    users.push({ id: stgUid(), username, password, name, role, adminName, permission, active, createdAt: new Date().toISOString() });
+    users.push({ id: stgUid(), username, password, name, role, adminName, permission, permissions, active, createdAt: new Date().toISOString() });
   }
 
   settingsApiSaveUsers(users).then(() => {
@@ -1555,6 +1568,21 @@ window.stgDeleteUser = function(userId) {
   });
 };
 
+// ช่องติ๊กหน้าที่ในหน้าเพิ่ม/แก้ไขผู้ใช้งาน จัดกลุ่มตามหน้าที่ - Super Admin ติ๊กครบและแก้ไม่ได้
+function stgPermissionChecklist(role, perms) {
+  const P = window.QMPermissions;
+  const locked = role === 'Super Admin';
+  const on = locked ? P.FEATURE_IDS : (perms || []);
+  const groups = [];
+  P.FEATURES.forEach(f => {
+    let g = groups.find(x => x.name === f.group);
+    if (!g) groups.push(g = { name: f.group, items: [] });
+    g.items.push(f);
+  });
+  return groups.map(g => `<div class="stg-perm-group-box"><b>${stgEscapeHtml(g.name)}</b>
+    ${g.items.map(f => `<label class="stg-perm-item"><input type="checkbox" class="stg-perm-check" data-feature="${f.id}" ${on.indexOf(f.id) !== -1 ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${stgEscapeHtml(f.label)}</label>`).join('')}</div>`).join('');
+}
+
 // ไอคอนรูปตา: สลับแสดง/ซ่อนรหัสผ่านที่กำลังพิมพ์
 window.stgTogglePassword = function(inputId, btn) {
   const input = document.getElementById(inputId);
@@ -1566,80 +1594,6 @@ window.stgTogglePassword = function(inputId, btn) {
     btn.title = show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
     btn.setAttribute('aria-label', btn.title);
   }
-};
-
-// =====================================================
-// สิทธิ์ตาม Role: เปิด/ปิดแต่ละฟังก์ชันของแต่ละ Role (Super Admin ได้ทุกอย่างเสมอ แก้ไม่ได้)
-// เซิร์ฟเวอร์บังคับตามนี้ทุกครั้งที่เรียก (lib/session.js) - Role ที่เหลือแค่ Membership จะเข้าหน้า Membership ทันทีหลัง login
-// =====================================================
-function stgBuildRoleMatrix() {
-  const P = window.QMPermissions;
-  if (!P) return '';
-  const resolved = stgRolePermissionsResolved();
-  let lastGroup = '';
-  const rows = P.FEATURES.map(f => {
-    const head = f.group !== lastGroup ? `<tr class="stg-perm-group"><td colspan="${P.ROLES.length + 1}">${stgEscapeHtml(f.group)}</td></tr>` : '';
-    lastGroup = f.group;
-    return head + `<tr><td style="text-align:left;">${stgEscapeHtml(f.label)}</td>${P.ROLES.map(role => {
-      const locked = role === 'Super Admin';
-      const on = (resolved[role] || []).indexOf(f.id) !== -1;
-      return `<td><input type="checkbox" class="stg-perm-check" data-role="${stgEscapeHtml(role)}" data-feature="${f.id}" ${on ? 'checked' : ''} ${locked ? 'disabled title="Super Admin ใช้ได้ทุกฟังก์ชันเสมอ"' : ''}></td>`;
-    }).join('')}</tr>`;
-  }).join('');
-  return `
-    <div class="stg-card">
-      <div class="stg-section-toolbar">
-        <div>
-          <h3>สิทธิ์ตาม Role</h3>
-          <p class="stg-subtitle">ติ๊กเปิด/ปิดฟังก์ชันที่แต่ละ Role ใช้ได้ · มีผลกับทุกคนใน Role นั้นทันทีหลังบันทึก · Role ที่มีแค่ Membership จะเข้าหน้า Membership ทันทีหลัง login (ไม่ต้อง login ซ้ำ) · หน้า Settings ใช้ได้เฉพาะ Super Admin (Role ที่ Import ได้เห็นแท็บ Import Data)</p>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <button class="stg-btn stg-btn-ghost" onclick="stgResetRolePermissions()"><i class="fas fa-rotate-left"></i> คืนค่าเริ่มต้น</button>
-          <button class="stg-btn stg-btn-primary" id="stg-perm-save-btn" onclick="stgSaveRolePermissions()"><i class="fas fa-save"></i> บันทึกสิทธิ์</button>
-        </div>
-      </div>
-      <div class="stg-table-wrapper">
-        <table class="stg-table stg-perm-table">
-          <thead><tr><th style="text-align:left;">ฟังก์ชัน</th>${P.ROLES.map(r => `<th>${stgEscapeHtml(r)}</th>`).join('')}</tr></thead>
-          <tbody>${rows}</tbody>
-        </table>
-      </div>
-    </div>`;
-}
-
-function stgPersistRolePermissions(value, successMessage) {
-  const P = window.QMPermissions;
-  const btn = document.getElementById('stg-perm-save-btn');
-  if (btn) btn.disabled = true;
-  settingsApiSaveConfig(P.CONFIG_KEY, value).then(saved => {
-    window.AppData.config[P.CONFIG_KEY] = saved;
-    stgNotifyChange('config', { category: P.CONFIG_KEY });
-    stgSwitchMainTab('users');
-    stgToast(successMessage, 'success');
-  }).catch(err => {
-    console.error('[Settings] บันทึกสิทธิ์ตาม Role ไม่สำเร็จ', err);
-    stgToast('บันทึกไม่สำเร็จ: ' + (err && err.message ? err.message : err), 'error');
-    if (btn) btn.disabled = false;
-  });
-}
-
-window.stgSaveRolePermissions = function() {
-  const P = window.QMPermissions;
-  const value = {};
-  P.ROLES.filter(r => r !== 'Super Admin').forEach(r => { value[r] = []; });
-  document.querySelectorAll('.stg-perm-check').forEach(cb => {
-    const role = cb.dataset.role;
-    if (role !== 'Super Admin' && cb.checked && value[role]) value[role].push(cb.dataset.feature);
-  });
-  stgPersistRolePermissions(value, 'บันทึกสิทธิ์ตาม Role แล้ว');
-};
-
-window.stgResetRolePermissions = function() {
-  const P = window.QMPermissions;
-  if (!confirm('คืนค่าสิทธิ์ของทุก Role เป็นค่าเริ่มต้นใช่หรือไม่?')) return;
-  const value = {};
-  P.ROLES.filter(r => r !== 'Super Admin').forEach(r => { value[r] = P.DEFAULTS[r].slice(); });
-  stgPersistRolePermissions(value, 'คืนค่าเริ่มต้นแล้ว');
 };
 
 // --- Modal helpers ---
@@ -1879,9 +1833,12 @@ function stgInjectStyles() {
     .stg-refill-missing { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
     .stg-chip-btn { border: 1px dashed #cbd5e1; background: #fff; color: #475569; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; cursor: pointer; }
     .stg-chip-btn:hover { border-color: #1e293b; color: #1e293b; }
-    /* ตารางสิทธิ์ตาม Role */
-    .stg-perm-table td:first-child { max-width: 420px; }
-    .stg-perm-group td { background: #f8fafc; font-weight: 700; color: #1e293b; text-align: left !important; font-size: 12.5px; }
+    /* ช่องติ๊กหน้าที่ในหน้าเพิ่ม/แก้ไขผู้ใช้งาน */
+    .stg-perm-group-box { padding: 6px 0; }
+    .stg-perm-group-box + .stg-perm-group-box { border-top: 1px dashed #e2e8f0; }
+    .stg-perm-group-box > b { display: block; margin-bottom: 4px; color: #1e293b; font-size: 12.5px; }
+    .stg-perm-item { display: flex; align-items: flex-start; gap: 8px; padding: 3px 0; font-size: 12.5px; color: #334155; cursor: pointer; font-weight: 400; }
+    .stg-perm-item input { margin-top: 2px; flex: 0 0 auto; }
     .stg-perm-check { width: 17px; height: 17px; cursor: pointer; accent-color: #1e293b; }
     .stg-perm-check:disabled { cursor: not-allowed; opacity: .55; }
     /* หน้าที่ของ Role จัดกลุ่มตามหน้าที่ */

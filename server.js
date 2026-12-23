@@ -13,6 +13,7 @@ app.use(express.json({ limit: '5mb' }));
 app.post('/api/auth/login', require('./api/auth/login'));
 app.post('/api/auth/logout', require('./api/auth/logout'));
 app.get('/api/auth/me', require('./api/auth/me'));
+app.post('/api/auth/me', require('./api/auth/me'));
 // One handler module for both routes, mirroring Vercel's api/auth/google/[action].js
 // dynamic-route file - Express has no [param].js filename convention, so the :action
 // route param is copied onto req.query.action here to match what that module expects.

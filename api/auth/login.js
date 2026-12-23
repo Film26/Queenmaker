@@ -2,7 +2,7 @@
 const userStore = require('../../lib/userStore');
 const auditLog = require('../../lib/auditLog');
 const loginAttempts = require('../../lib/loginAttempts');
-const { createSessionCookie, createMembershipSessionCookie, clearLegacyCookies } = require('../../lib/session');
+const { loginSession, clearLegacyCookies } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
 
 module.exports = async function handler(req, res) {
@@ -29,12 +29,16 @@ module.exports = async function handler(req, res) {
   }
 
   await loginAttempts.clearFailures(username, ip);
-  if (forMembership && (await userStore.accessOf(user)).membershipLevel === null) {
+  const access = await userStore.accessOf(user);
+  if (forMembership && access.membershipLevel === null) {
     await auditLog.append({ type: 'unauthorized_access', reason: 'no_membership_access', userId: user.id, username: user.username, ip });
     return res.status(403).json({ error: 'บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้า Membership กรุณาติดต่อ Super Admin' });
   }
   const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role };
-  res.setHeader('Set-Cookie', [forMembership ? createMembershipSessionCookie(sessionUser) : createSessionCookie(sessionUser), clearLegacyCookies()]);
-  await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip }, forMembership ? { page: 'membership' } : {}));
-  res.status(200).json({ ok: true, user: sessionUser });
+  // a Sales Admin (or anyone with only Membership) goes straight to Membership - see lib/session.js loginSession
+  const session = loginSession(sessionUser, forMembership || access.membershipOnly);
+  res.setHeader('Set-Cookie', [session.cookie, clearLegacyCookies()]);
+  await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip }, session.view === 'membership' ? { page: 'membership' } : {}));
+  // token: kept by this browser tab only (public/tab-session.js), so other tabs can stay on other accounts
+  res.status(200).json({ ok: true, user: sessionUser, token: session.token, view: session.view, redirect: session.redirect });
 };

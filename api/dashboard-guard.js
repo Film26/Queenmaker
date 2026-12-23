@@ -5,15 +5,15 @@
 //
 // Also serves the MEMBERSHIP page and its own login page (vercel.json rewrites them here with ?page=,
 // instead of new function files - this project's Vercel plan caps a deployment at 12 functions):
-//   /membership-login -> public/index.html in "membership" mode, after clearing the MEMBERSHIP session,
-//                        so every click on the MEMBERSHIP menu (which opens this page) asks for a login
+//   /membership-login -> public/index.html in "membership" mode: every click on the MEMBERSHIP menu (which
+//                        opens this page) asks for a login
 //   /membership       -> public/dashboard.html showing only the Membership page - needs the MEMBERSHIP
 //                        tab's own session (lib/session.js, made by a login on /membership-login, or from the
 //                        normal login of a role that works only in Membership) and Membership access
 //                        (lib/permissions.js)
 const fs = require('fs');
 const path = require('path');
-const { getAuthorizedUser, createMembershipSessionCookie, clearMembershipSessionCookie, clearLegacyCookies } = require('../lib/session');
+const { getAuthorizedUser, createMembershipSessionCookie, clearLegacyCookies } = require('../lib/session');
 const auditLog = require('../lib/auditLog');
 const { getClientIp } = require('../lib/reqUtils');
 
@@ -33,6 +33,29 @@ const MEMBERSHIP_PAGE_SCRIPT = `window.QM_MEMBERSHIP_PAGE = true;
     };
   })();`;
 
+// No session cookie (e.g. another account that was the last login in this browser logged out): this tab may
+// still hold its own login (public/tab-session.js) - put that back into the cookie (POST /api/auth/me) and
+// reload, else go to the login page. Tried at most once every 15 seconds, so it can never loop.
+function sendRestorePage(res, view, fallback) {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).send(`<!doctype html><html><head><meta charset="utf-8"><title>QueenMaker</title></head><body><script>
+(function () {
+  var key = 'qm_tab_session_${view}', fallback = '${fallback}', token = '', tried = 0;
+  try { token = sessionStorage.getItem(key) || ''; tried = +sessionStorage.getItem('qm_restore_at') || 0; } catch (e) {}
+  if (!token || Date.now() - tried < 15000) { location.replace(fallback); return; }
+  try { sessionStorage.setItem('qm_restore_at', String(Date.now())); } catch (e) {}
+  var headers = { 'X-QM-Session': token };
+  if ('${view}' === 'membership') headers['X-QM-View'] = 'membership';
+  fetch('/api/auth/me', { method: 'POST', headers: headers, credentials: 'same-origin' }).then(function (r) {
+    if (r.ok) { location.reload(); return; }
+    try { sessionStorage.removeItem(key); } catch (e) {}
+    location.replace(fallback);
+  }).catch(function () { location.replace(fallback); });
+})();
+</script></body></html>`);
+}
+
 function sendPage(res, file, injected) {
   let html = fs.readFileSync(path.join(process.cwd(), 'public', file), 'utf8');
   // the flag must exist before any of the page's own scripts run, so it goes first in <head>
@@ -46,7 +69,8 @@ module.exports = async function handler(req, res) {
   const page = req.query && req.query.page;
 
   if (page === 'membership-login') {
-    res.setHeader('Set-Cookie', [clearMembershipSessionCookie(), clearLegacyCookies()]);
+    // the login form shows on every visit; the MEMBERSHIP session is left alone so other tabs keep working
+    res.setHeader('Set-Cookie', clearLegacyCookies());
     return sendPage(res, 'index.html', "window.QM_LOGIN_PURPOSE = 'membership';");
   }
 
@@ -60,7 +84,8 @@ module.exports = async function handler(req, res) {
         res.setHeader('Set-Cookie', createMembershipSessionCookie({ id: mainUser.id, username: mainUser.username, name: mainUser.name, role: mainUser.role }));
       }
     }
-    if (!memUser || !memUser.membershipAccess) {
+    if (!memUser) return sendRestorePage(res, 'membership', '/membership-login');
+    if (!memUser.membershipAccess) {
       res.writeHead(302, { Location: '/membership-login' });
       return res.end();
     }
@@ -69,10 +94,7 @@ module.exports = async function handler(req, res) {
   }
 
   const user = await getAuthorizedUser(req, 'main');
-  if (!user) {
-    res.writeHead(302, { Location: '/' });
-    return res.end();
-  }
+  if (!user) return sendRestorePage(res, 'main', '/');
   // A role that works only in Membership (lib/permissions.js) goes straight there with the login it just
   // made - no second login, and none of the dashboard's other pages
   if (user.membershipOnly) {

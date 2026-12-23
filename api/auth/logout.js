@@ -1,7 +1,7 @@
 // api/auth/logout.js - Vercel serverless function (also mounted directly in server.js for local dev).
 const auditLog = require('../../lib/auditLog');
 const userStore = require('../../lib/userStore');
-const { getUserFromRequest, isMembershipView, clearSessionCookie, clearMembershipSessionCookie } = require('../../lib/session');
+const { getUserFromRequest, getCookieUser, isMembershipView, clearSessionCookie, clearMembershipSessionCookie } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
 
 module.exports = async function handler(req, res) {
@@ -14,12 +14,18 @@ module.exports = async function handler(req, res) {
   if (user) {
     await auditLog.append({ type: 'logout', userId: user.id, username: user.username, ip: getClientIp(req) });
   }
-  const cookies = [fromMembership ? clearMembershipSessionCookie() : clearSessionCookie()];
-  if (fromMembership && user) {
-    const main = getUserFromRequest(req, 'main');
-    const live = main && main.id === user.id ? (await userStore.loadUsers()).find(u => u.id === user.id) : null;
+  // Each tab may be on its own account (lib/session.js): a cookie is cleared only when it holds the account
+  // that is logging out, so another account working in this browser stays logged in.
+  const cookies = [];
+  const ownCookie = (view) => { const c = getCookieUser(req, view); return !user || (c && c.id === user.id); };
+  if (fromMembership) {
+    if (ownCookie('membership')) cookies.push(clearMembershipSessionCookie());
+    const main = getCookieUser(req, 'main');
+    const live = user && main && main.id === user.id ? (await userStore.loadUsers()).find(u => u.id === user.id) : null;
     if (live && (await userStore.accessOf(live)).membershipOnly) cookies.push(clearSessionCookie());
+  } else if (ownCookie('main')) {
+    cookies.push(clearSessionCookie());
   }
-  res.setHeader('Set-Cookie', cookies);
+  if (cookies.length) res.setHeader('Set-Cookie', cookies);
   res.status(200).json({ ok: true });
 };

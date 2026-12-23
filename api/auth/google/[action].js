@@ -17,7 +17,7 @@ const userStore = require('../../../lib/userStore');
 const accessRequestStore = require('../../../lib/accessRequestStore');
 const orgStore = require('../../../lib/orgStore');
 const auditLog = require('../../../lib/auditLog');
-const { createSessionCookie, createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser, createMembershipSessionCookie } = require('../../../lib/session');
+const { createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser, loginSession } = require('../../../lib/session');
 const sheetSource = require('../../../lib/sheetSource');
 const datasetStore = require('../../../lib/datasetStore');
 const { getClientIp } = require('../../../lib/reqUtils');
@@ -62,8 +62,9 @@ async function handleStart(req, res) {
 
 // `reason` is always one of the fixed strings passed by deny()/success below, never
 // user-controlled input, so it's safe to inline into the script without escaping.
-function popupResultPage(status, reason) {
-  const message = JSON.stringify({ source: 'queenmaker-google-auth', status, reason: reason || '' });
+// extra: { token, view, redirect } of a successful login - posted only to this site's own login tab (same origin)
+function popupResultPage(status, reason, extra) {
+  const message = JSON.stringify(Object.assign({ source: 'queenmaker-google-auth', status, reason: reason || '' }, extra || {})).replace(/</g, '\\u003c');
   return `<!doctype html><html><body><script>
 (function () {
   var msg = ${message};
@@ -158,14 +159,16 @@ async function handleCallback(req, res) {
     }
 
     const forMembership = String(state).startsWith('mem.');
-    if (forMembership && (await userStore.accessOf(user)).membershipLevel === null) {
+    const access = await userStore.accessOf(user);
+    if (forMembership && access.membershipLevel === null) {
       auditLog.append({ type: 'unauthorized_access', reason: 'no_membership_access', userId: user.id, username: user.username, ip });
       return deny('no_membership_access');
     }
     const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role };
-    res.setHeader('Set-Cookie', [clearStateCookie(), forMembership ? createMembershipSessionCookie(sessionUser) : createSessionCookie(sessionUser)]);
-    await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' }, forMembership ? { page: 'membership' } : {}));
-    return res.status(200).send(popupResultPage('success'));
+    const session = loginSession(sessionUser, forMembership || access.membershipOnly);
+    res.setHeader('Set-Cookie', [clearStateCookie(), session.cookie]);
+    await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' }, session.view === 'membership' ? { page: 'membership' } : {}));
+    return res.status(200).send(popupResultPage('success', '', { token: session.token, view: session.view, redirect: session.redirect }));
   } catch (e) {
     console.error('[google-callback] Unexpected error:', e.message);
     return deny('unexpected_error');

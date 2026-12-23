@@ -63,6 +63,7 @@
     </div>
   </div>
 
+  <script src="tab-session.js?v=1"></script>
   <script>
     // หน้า login ของหน้า MEMBERSHIP (/membership-login - api/dashboard-guard.js ใส่ QM_LOGIN_PURPOSE ให้):
     // หน้าตาเดียวกับหน้า login ปกติ แต่ login แล้วไปที่หน้า Membership และต้องเป็นบัญชีที่มีสิทธิ์เปิดหน้านี้
@@ -75,6 +76,14 @@
       const sub = document.getElementById('loginSubtitle');
       sub.textContent = 'กรุณาเข้าสู่ระบบอีกครั้งเพื่อเปิดหน้า Membership';
       sub.style.display = 'block';
+    }
+
+    // หลัง login: แท็บนี้จำบัญชีของตัวเอง (public/tab-session.js) แล้วไปหน้าที่เซิร์ฟเวอร์บอก
+    // (Sales Admin / ผู้ใช้ที่มีแค่ Membership -> หน้า Membership ทันที)
+    function goAfterLogin(result) {
+      if (result && result.token && window.QMTabSession) window.QMTabSession.save(result.view, result.token);
+      const to = result && (result.redirect === '/membership' || result.redirect === '/dashboard.html') ? result.redirect : AFTER_LOGIN_URL;
+      setTimeout(() => { window.location.href = to; }, 400);
     }
 
     const loginBtn = document.getElementById('loginBtn');
@@ -114,7 +123,7 @@
       if (data.status === 'success') {
         feedback.textContent = 'Login สำเร็จ! กำลังเข้าสู่ระบบ...';
         feedback.style.color = '#198754';
-        setTimeout(() => { window.location.href = AFTER_LOGIN_URL; }, 400);
+        goAfterLogin(data);
       } else {
         feedback.textContent = GOOGLE_ERROR_MESSAGES[data.reason] || 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่';
         feedback.style.color = GOOGLE_PENDING_REASONS.includes(data.reason) ? '#b8860b' : '#dc3545';
@@ -173,7 +182,7 @@
         if (ok) {
           feedback.textContent = 'Login สำเร็จ! กำลังเข้าสู่ระบบ...';
           feedback.style.color = '#198754';
-          setTimeout(() => { window.location.href = AFTER_LOGIN_URL; }, 400);
+          goAfterLogin(body);
         } else {
           loginBtn.disabled = false;
           loginBtn.textContent = 'LOGIN';

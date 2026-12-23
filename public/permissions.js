@@ -1,10 +1,10 @@
 // public/permissions.js
-// What each role may use, set per organization in Settings > จัดการผู้ใช้งานระบบ > สิทธิ์ตาม Role (a role x
-// function checklist) and stored with the org's config (lib/orgConfigStore.js, key RolePermissions).
+// What each user may use: ticked per user in Settings > จัดการผู้ใช้งานระบบ (add / edit user) and stored on the
+// user (users.permissions, lib/userStore.js). A user without their own list uses their role's defaults (DEFAULTS,
+// or the org's older role checklist, config key RolePermissions). Super Admin always has everything (no lockout),
+// and only a Super Admin can open Settings beyond Import Data.
 // Shared by the server (lib/permissions.js re-exports it; lib/session.js getAuthorizedUser attaches the live list
 // to every request, so a change applies at once) and the Settings page (window.QMPermissions, for the checklist).
-// A role that was never saved uses DEFAULTS. Super Admin always has everything (no lockout), and only a
-// Super Admin can open Settings beyond Import Data, whatever the checklist says.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.QMPermissions = factory();
@@ -53,6 +53,20 @@
     return out;
   }
 
+  // A user's own list as Settings sends it -> cleaned list (known ids, fixed order); null = use the role's defaults
+  function cleanList(list) {
+    if (list === null || list === undefined) return null;
+    if (!Array.isArray(list) || list.some(id => FEATURE_IDS.indexOf(id) === -1)) throw new Error('สิทธิ์การเข้าถึงไม่ถูกต้อง');
+    return FEATURE_IDS.filter(id => list.indexOf(id) !== -1);
+  }
+
+  // What a user may use: everything for Super Admin, else their own list, else their role's defaults
+  function forUser(role, ownList, savedRoleConfig) {
+    if (role === 'Super Admin') return FEATURE_IDS.slice();
+    if (Array.isArray(ownList)) return FEATURE_IDS.filter(id => ownList.indexOf(id) !== -1);
+    return resolve(savedRoleConfig)[role] || [];
+  }
+
   // 'full' | 'list' | null - how much of the Membership page the permissions allow
   function membershipLevel(perms) {
     if (perms.indexOf('membership') !== -1) return 'full';
@@ -60,11 +74,12 @@
     return null;
   }
 
-  // A role with nothing outside Membership goes straight to Membership after logging in (no second login).
+  // Goes straight to Membership after logging in (no second login) and has no dashboard: a Sales Admin always,
+  // any other user (not Super Admin) whose ticks are only in Membership.
   function membershipOnly(role, perms) {
-    return role !== 'Super Admin' && membershipLevel(perms) !== null &&
-      !['dashboard', 'aiAnalytics', 'kpiSetting', 'import'].some(id => perms.indexOf(id) !== -1);
+    if (role === 'Super Admin' || membershipLevel(perms) === null) return false;
+    return role === 'Sales Admin' || !['dashboard', 'aiAnalytics', 'kpiSetting', 'import'].some(id => perms.indexOf(id) !== -1);
   }
 
-  return { FEATURES, FEATURE_IDS, ROLES, DEFAULTS, CONFIG_KEY, resolve, clean, membershipLevel, membershipOnly };
+  return { FEATURES, FEATURE_IDS, ROLES, DEFAULTS, CONFIG_KEY, resolve, clean, cleanList, forUser, membershipLevel, membershipOnly };
 });

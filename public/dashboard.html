@@ -14,6 +14,8 @@
     // ผู้ใช้มีสิทธิ์และเพิ่ง login ที่หน้า login ของ Membership เท่านั้น
     if (window.QM_MEMBERSHIP_PAGE === true) document.documentElement.classList.add('membership-only');
   </script>
+  <!-- แต่ละแท็บจำบัญชีที่ login ของตัวเอง (หลาย Role ใช้พร้อมกันในเบราว์เซอร์เดียวได้ ไม่ทับกัน) -->
+  <script src="tab-session.js?v=1"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     /* Filter Styles */
@@ -234,7 +236,7 @@
         <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ ที่หน้า login ของตัวเอง (/membership-login - ต้อง login ใหม่ทุกครั้งที่กด
              สิทธิ์ตาม Role: Sales Admin เห็นเฉพาะรายชื่อ + โน้ต Role อื่นเห็นทั้งหน้า) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
              ให้เองหลังโหลดข้อมูลเสร็จ (ดู openRequestedView) ใช้ session/ข้อมูลชุดเดียวกับแท็บนี้ -->
-        <!-- ทุกเมนูแสดงตามสิทธิ์ของ Role (Settings > ผู้ใช้งาน > สิทธิ์ตาม Role, lib/permissions.js) ดู qmApplyPermissions -->
+        <!-- ทุกเมนูแสดงตามสิทธิ์ของผู้ใช้ (ติ๊กที่ Settings > จัดการผู้ใช้งาน > เพิ่ม/แก้ไข, lib/permissions.js) ดู qmApplyPermissions -->
         <li class="nav-item"><a href="/membership-login" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-ai-analytics" onclick="event.preventDefault(); switchTab('ai-analytics')"><i class="fas fa-brain"></i>AI ANALYTICS</a></li>
         <!-- id="exportBtn" ต้องคงไว้เดิม - checkSessionOrRedirect() อ้างถึง id นี้ตรงๆ เพื่อโชว์/ซ่อนตามสิทธิ์
@@ -634,7 +636,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="admin-name.js?v=1"></script>
   <script src="customer-key.js?v=1"></script>
-  <script src="permissions.js?v=1"></script>
+  <script src="permissions.js?v=2"></script>
   <script>
     // --- โครงสร้างตัวแปรหลักดั้งเดิม ---
     let rawData = [];
@@ -661,7 +663,7 @@
         window.currentUser = data.user;
         // Role ที่ใช้ได้แค่ Membership ไม่มีหน้า Dashboard - เซิร์ฟเวอร์ส่งไป /membership ให้เองอยู่แล้ว (api/dashboard-guard.js)
         // ตรงนี้กันกรณีสิทธิ์ถูกเปลี่ยนตอนแท็บเปิดค้างอยู่
-        if (data.user.membershipOnly && window.QM_MEMBERSHIP_PAGE !== true) { window.location.href = '/dashboard.html'; return; }
+        if (data.user.membershipOnly && window.QM_MEMBERSHIP_PAGE !== true) { window.location.href = '/membership'; return; }
         qmApplyPermissions(data.user);
         qmRenderUserBadge(data.user);
         refreshExportBadge();
@@ -673,7 +675,7 @@
     // generated/downloaded; if that record can't be saved, nothing is downloaded. Super Admin sees
     // them in Settings > Export Log, and a badge on the SETTINGS menu counts exports by other people
     // since the log was last opened (last-seen timestamp is kept per browser in localStorage).
-    // สิทธิ์ของผู้ใช้ = รายการฟังก์ชันของ Role (Settings > ผู้ใช้งาน > สิทธิ์ตาม Role) ที่เซิร์ฟเวอร์ส่งมากับ /api/auth/me และบังคับเองด้วย
+    // สิทธิ์ของผู้ใช้ = หน้า/ฟังก์ชันที่ติ๊กไว้ให้ผู้ใช้ (Settings > จัดการผู้ใช้งาน > เพิ่ม/แก้ไข) ที่เซิร์ฟเวอร์ส่งมากับ /api/auth/me และบังคับเองด้วย
     // (lib/permissions.js) - ฝั่งนี้ใช้แค่ซ่อนเมนู/ปุ่มที่ใช้ไม่ได้
     window.qmCan = function (feature) {
       const u = window.currentUser;
@@ -923,6 +925,7 @@
       const memPage = window.QM_MEMBERSHIP_PAGE === true;
       const toLogin = memPage && !(window.currentUser && window.currentUser.membershipOnly) ? '/membership-login' : '/';
       fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => {
+        if (window.QMTabSession) window.QMTabSession.clear();
         window.location.href = toLogin;
       });
     }
@@ -3508,7 +3511,7 @@
   <script src="kpisetting.js?v=4"></script>
   <script src="membership.js?v=15"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=14"></script>
+  <script src="settings.js?v=15"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>

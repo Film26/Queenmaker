@@ -233,3 +233,7 @@ CREATE TABLE IF NOT EXISTS customer_assignments (
   assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (org_id, customer_key)
 );
+
+-- What each user may use, ticked in Settings when adding/editing the user (lib/permissions.js feature ids);
+-- NULL = the role's defaults.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS permissions JSONB;
