@@ -17,7 +17,7 @@ const userStore = require('../../../lib/userStore');
 const accessRequestStore = require('../../../lib/accessRequestStore');
 const orgStore = require('../../../lib/orgStore');
 const auditLog = require('../../../lib/auditLog');
-const { createSessionCookie, createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser, createMembershipPassCookie } = require('../../../lib/session');
+const { createSessionCookie, createStateCookie, getStateFromRequest, clearStateCookie, getAuthorizedUser, createMembershipSessionCookie } = require('../../../lib/session');
 const sheetSource = require('../../../lib/sheetSource');
 const datasetStore = require('../../../lib/datasetStore');
 const { getClientIp } = require('../../../lib/reqUtils');
@@ -43,7 +43,7 @@ async function handleStart(req, res) {
   }
 
   // ?purpose=membership (login page of the MEMBERSHIP page) - carried in the state so the callback
-  // also checks the MEMBERSHIP permission and issues the MEMBERSHIP pass (lib/session.js)
+  // also checks the MEMBERSHIP permission and issues only the MEMBERSHIP tab's session (lib/session.js)
   const forMembership = req.query && req.query.purpose === 'membership';
   const state = (forMembership ? 'mem.' : '') + crypto.randomBytes(24).toString('base64url');
   const params = new URLSearchParams({
@@ -158,14 +158,12 @@ async function handleCallback(req, res) {
     }
 
     const forMembership = String(state).startsWith('mem.');
-    if (forMembership && !userStore.canOpenMembership(user)) {
+    if (forMembership && (await userStore.accessOf(user)).membershipLevel === null) {
       auditLog.append({ type: 'unauthorized_access', reason: 'no_membership_access', userId: user.id, username: user.username, ip });
       return deny('no_membership_access');
     }
     const sessionUser = { id: user.id, username: user.username, name: user.name, role: user.role };
-    const cookies = [clearStateCookie(), createSessionCookie(sessionUser)];
-    if (forMembership) cookies.push(createMembershipPassCookie(user.id));
-    res.setHeader('Set-Cookie', cookies);
+    res.setHeader('Set-Cookie', [clearStateCookie(), forMembership ? createMembershipSessionCookie(sessionUser) : createSessionCookie(sessionUser)]);
     await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' }, forMembership ? { page: 'membership' } : {}));
     return res.status(200).send(popupResultPage('success'));
   } catch (e) {
@@ -178,8 +176,8 @@ async function handleCallback(req, res) {
 // /api/data?action=prepare-link (Super Admin/CEO) stores the link as a short-lived request and returns
 // its nonce; the dashboard then sends the whole tab here (a full redirect, not a popup: Google's sign-in
 // pages cut a popup off from the window that opened it, so popup results can't be relied on). Google
-// signs that person in and asks for read-only access to their sheets (offline, so the server can keep
-// reading); the callback (same redirect URI as sign-in, told apart by the "sheets." state) reads the
+// signs that person in and asks for access to their sheets - read-only, or read/write for the CRM sheet, where
+// the Membership tab is written (sheetSource.scopeFor) - offline, so the server can keep using it; the callback (same redirect URI as sign-in, told apart by the "sheets." state) reads the
 // sheet once with that account - if the account can't open it, nothing is linked - stores the
 // encrypted refresh token with the link (lib/sheetSource.js), records the outcome on the request and
 // sends the tab back to /dashboard.html?sheetLink=<nonce>, which shows it (/api/data?action=link-status).
@@ -192,7 +190,7 @@ async function handleSheetsStart(req, res) {
   const sessionUser = await getAuthorizedUser(req);
   const nonce = String((req.query && req.query.nonce) || '');
   const request = nonce ? await sheetSource.getLinkRequest(nonce) : null;
-  if (!sessionUser || datasetStore.IMPORT_ROLES.indexOf(sessionUser.role) === -1 || !request || request.status !== 'pending' ||
+  if (!sessionUser || sessionUser.permissions.indexOf('import') === -1 || !request || request.status !== 'pending' ||
       request.userId !== sessionUser.id || request.orgId !== sessionUser.orgId) {
     return backToDashboard(res, 'invalid');
   }
@@ -205,7 +203,7 @@ async function handleSheetsStart(req, res) {
     client_id: CLIENT_ID,
     redirect_uri: redirectUriFor(req),
     response_type: 'code',
-    scope: 'openid email ' + sheetSource.SHEETS_SCOPE,
+    scope: 'openid email ' + sheetSource.scopeFor(request.dataset),
     access_type: 'offline',
     prompt: 'consent select_account',
     state
@@ -221,7 +219,7 @@ async function handleSheetsCallback(req, res, { code, state, error, expectedStat
     const request = await sheetSource.getLinkRequest(nonce);
     const sessionUser = await getAuthorizedUser(req);
     if (!request || state !== expectedState || !sessionUser || request.userId !== sessionUser.id || request.orgId !== sessionUser.orgId ||
-        datasetStore.IMPORT_ROLES.indexOf(sessionUser.role) === -1) {
+        sessionUser.permissions.indexOf('import') === -1) {
       return backToDashboard(res, 'invalid');
     }
     if (request.status !== 'pending') return backToDashboard(res, nonce); // already handled (reload / back button)
@@ -242,7 +240,7 @@ async function handleSheetsCallback(req, res, { code, state, error, expectedStat
     const infoRes = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(tokenData.id_token));
     const claims = infoRes.ok ? await infoRes.json() : {};
     if (claims.aud !== CLIENT_ID) return fail('เข้าสู่ระบบ Google ไม่สำเร็จ กรุณาลองใหม่');
-    if (!String(tokenData.scope || '').split(' ').includes(sheetSource.SHEETS_SCOPE)) return fail('ต้องติ๊กอนุญาตให้ระบบ "ดูสเปรดชีต Google" ก่อน จึงจะเชื่อมลิงก์ได้');
+    if (!String(tokenData.scope || '').split(' ').includes(sheetSource.scopeFor(request.dataset))) return fail('ต้องติ๊กอนุญาตให้ระบบเข้าถึงสเปรดชีต Google ก่อน จึงจะเชื่อมลิงก์ได้');
     if (!tokenData.refresh_token) return fail('Google ไม่ได้ให้สิทธิ์อ่านชีตต่อเนื่อง กรุณากดเชื่อมลิงก์ใหม่');
 
     const email = String(claims.email || '').toLowerCase();

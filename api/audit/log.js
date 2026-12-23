@@ -7,8 +7,7 @@ const auditLog = require('../../lib/auditLog');
 const { getAuthorizedUser } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
 
-// same roles that may import (lib/datasetStore.js IMPORT_ROLES) - Manager/Sales Admin only view
-const EXPORT_ROLES = require('../../lib/datasetStore').IMPORT_ROLES;
+// roles whose permission set (lib/permissions.js) includes export
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -60,7 +59,7 @@ module.exports = async function handler(req, res) {
   const { type, detail } = req.body || {};
   if (type !== 'data_export') return res.status(400).json({ error: 'Unsupported event type' });
 
-  if (EXPORT_ROLES.indexOf(sessionUser.role) === -1) {
+  if (sessionUser.permissions.indexOf('export') === -1) {
     auditLog.append({ type: 'unauthorized_access', reason: 'forbidden_role', userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, path: req.url, method: req.method, ip: getClientIp(req) });
     return res.status(403).json({ error: 'Forbidden' });
   }

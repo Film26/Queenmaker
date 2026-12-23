@@ -110,10 +110,17 @@ const productConfig = {
   "WISS = 50": 750
 };
 
+// productConfig = ค่าเริ่มต้น - องค์กรแก้รอบเติมทีละสินค้าได้ที่ Settings > แบ่งกลุ่มลูกค้า (getRefillDaysConfig ใน settings.js)
+window.QM_DEFAULT_REFILL_DAYS = productConfig;
+function getRefillTable() {
+  const cfg = typeof window.getRefillDaysConfig === 'function' ? window.getRefillDaysConfig() : null;
+  return cfg || { defaultDays: 30, map: productConfig };
+}
 function getProductDays(prodName) {
-  if (!prodName) return 30;
+  const t = getRefillTable();
+  if (!prodName) return t.defaultDays;
   const key = prodName.trim().toUpperCase().replace(/\s+/g, ' ');
-  return productConfig[key] !== undefined ? productConfig[key] : 30;
+  return t.map[key] !== undefined ? t.map[key] : t.defaultDays;
 }
 
 // Multiplies the raw product refill-cycle days to add slack before flagging a customer as due for
@@ -140,9 +147,10 @@ function getCustomerSegments(daysSinceLast, refillWindow) {
 }
 
 function getRefillWindow(prodStr) {
-  if (!prodStr) return Math.round(30 * getRefillBuffer());
+  const defaultDays = getRefillTable().defaultDays;
+  if (!prodStr) return Math.round(defaultDays * getRefillBuffer());
   const parts = prodStr.split('|');
-  let maxDays = 30;
+  let maxDays = defaultDays;
   parts.forEach(p => {
     const d = getProductDays(p);
     if (d > maxDays) {
@@ -431,7 +439,8 @@ function buildInsightCustomers(rawData) {
   const hubCache = window.__hubCache;
 
   // เกณฑ์ Segment ใน Settings เปลี่ยน = ต้องคำนวณใหม่
-  const rulesKey = JSON.stringify(window.getSegmentRules());
+  const refillCfg = typeof window.getRefillDaysConfig === 'function' ? window.getRefillDaysConfig() : null;
+  const rulesKey = JSON.stringify(window.getSegmentRules()) + '|' + (refillCfg ? refillCfg.version : '');
   if (hubCache.rulesKey !== rulesKey) { hubCache.customers = null; hubCache.rulesKey = rulesKey; }
 
   if (hubCache.rawRef === rawData && hubCache.rawLen === rawData.length && hubCache.customers) {

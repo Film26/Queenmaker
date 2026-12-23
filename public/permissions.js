@@ -1,0 +1,70 @@
+// public/permissions.js
+// What each role may use, set per organization in Settings > จัดการผู้ใช้งานระบบ > สิทธิ์ตาม Role (a role x
+// function checklist) and stored with the org's config (lib/orgConfigStore.js, key RolePermissions).
+// Shared by the server (lib/permissions.js re-exports it; lib/session.js getAuthorizedUser attaches the live list
+// to every request, so a change applies at once) and the Settings page (window.QMPermissions, for the checklist).
+// A role that was never saved uses DEFAULTS. Super Admin always has everything (no lockout), and only a
+// Super Admin can open Settings beyond Import Data, whatever the checklist says.
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.QMPermissions = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  // group = the duty the function belongs to (Settings shows the checklist and the หน้าที่ column grouped by it)
+  const FEATURES = [
+    { id: 'dashboard', group: 'Dashboard', short: 'CRM Dashboard', label: 'CRM Dashboard (Overview / Executive / Migration / Retention / Cohort)' },
+    { id: 'aiAnalytics', group: 'Dashboard', short: 'AI Analytics', label: 'AI Analytics' },
+    { id: 'kpiSetting', group: 'Dashboard', short: 'KPI Setting', label: 'KPI Setting (แก้เป้า KPI)' },
+    { id: 'membership', group: 'Membership', short: 'ดูทั้งหน้า', label: 'ดูทั้งหน้า (การ์ดระดับ ตัวเลขสรุป รายละเอียดลูกค้า อัปเดตชีต Membership)' },
+    { id: 'membershipList', group: 'Membership', short: 'รายชื่อ + โน้ต/สถานะ', label: 'รายชื่อสมาชิก เพิ่มโน้ตและสถานะ' },
+    { id: 'assign', group: 'Membership', short: 'Assign', label: 'Assign ย้ายลูกค้าให้แอดมินดูแล' },
+    { id: 'import', group: 'ข้อมูล', short: 'Import', label: 'Import Data (นำเข้าไฟล์ / เชื่อม Google Sheet)' },
+    { id: 'export', group: 'ข้อมูล', short: 'Export', label: 'Export Data' }
+  ];
+  const FEATURE_IDS = FEATURES.map(f => f.id);
+  const ROLES = ['Super Admin', 'CEO', 'Manager', 'Sales Admin'];
+  // Same access as before the checklist existed, except that a Sales Admin now works only in Membership.
+  const DEFAULTS = {
+    'Super Admin': FEATURE_IDS.slice(),
+    CEO: ['dashboard', 'aiAnalytics', 'kpiSetting', 'membership', 'membershipList', 'import', 'export'],
+    Manager: ['dashboard', 'aiAnalytics', 'kpiSetting', 'membership', 'membershipList', 'assign'],
+    'Sales Admin': ['membershipList']
+  };
+  const CONFIG_KEY = 'RolePermissions';
+
+  // saved: the org's RolePermissions object (or undefined) -> { role: [feature ids] } for every role
+  function resolve(saved) {
+    const out = {};
+    ROLES.forEach(role => {
+      const list = role !== 'Super Admin' && saved && Array.isArray(saved[role]) ? saved[role] : DEFAULTS[role];
+      out[role] = FEATURE_IDS.filter(id => list.indexOf(id) !== -1);
+    });
+    return out;
+  }
+
+  // Validates what Settings sends; Super Admin is not stored (always everything).
+  function clean(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error(CONFIG_KEY + ' must be an object');
+    const out = {};
+    ROLES.filter(r => r !== 'Super Admin').forEach(role => {
+      const list = input[role];
+      if (!Array.isArray(list) || list.some(id => FEATURE_IDS.indexOf(id) === -1)) throw new Error('สิทธิ์ของ ' + role + ' ไม่ถูกต้อง');
+      out[role] = FEATURE_IDS.filter(id => list.indexOf(id) !== -1);
+    });
+    return out;
+  }
+
+  // 'full' | 'list' | null - how much of the Membership page the permissions allow
+  function membershipLevel(perms) {
+    if (perms.indexOf('membership') !== -1) return 'full';
+    if (perms.indexOf('membershipList') !== -1) return 'list';
+    return null;
+  }
+
+  // A role with nothing outside Membership goes straight to Membership after logging in (no second login).
+  function membershipOnly(role, perms) {
+    return role !== 'Super Admin' && membershipLevel(perms) !== null &&
+      !['dashboard', 'aiAnalytics', 'kpiSetting', 'import'].some(id => perms.indexOf(id) !== -1);
+  }
+
+  return { FEATURES, FEATURE_IDS, ROLES, DEFAULTS, CONFIG_KEY, resolve, clean, membershipLevel, membershipOnly };
+});

@@ -43,6 +43,38 @@ window.getSegmentRules = function() {
   return Object.assign({}, DEFAULT_SEGMENT_RULES, saved || {});
 };
 
+// รอบเติมสินค้า (วันที่สินค้าใช้หมด) ทีละสินค้า - Segment 2 ของ InsightHub/Membership (getProductDays ใน insighthub.js)
+// เก็บใน config ขององค์กรภายใต้คีย์ RefillDays = { defaultDays, items: [{ key, days }] } ยังไม่เคยบันทึก = ค่าเริ่มต้นใน insighthub.js
+const REFILL_DAYS_KEY = 'RefillDays';
+const stgRefillKey = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+function stgDefaultRefillDays() {
+  const defaults = window.QM_DEFAULT_REFILL_DAYS || {};
+  return { defaultDays: 30, items: Object.keys(defaults).map(k => ({ key: stgRefillKey(k), days: defaults[k] })).filter((it, i, a) => a.findIndex(x => x.key === it.key) === i) };
+}
+function stgGetRefillDays() {
+  const saved = window.AppData && window.AppData.config && window.AppData.config[REFILL_DAYS_KEY];
+  return saved && Array.isArray(saved.items) ? saved : stgDefaultRefillDays();
+}
+let __stgRefillCache = { src: undefined, value: null };
+// -> { version, defaultDays, map: { KEY: days } } (version เปลี่ยนเมื่อแก้ ใช้ล้างแคชของหน้าที่คำนวณ Segment)
+window.getRefillDaysConfig = function() {
+  const saved = window.AppData && window.AppData.config && window.AppData.config[REFILL_DAYS_KEY];
+  if (!saved || !Array.isArray(saved.items)) return null; // ใช้ค่าเริ่มต้นใน insighthub.js
+  if (__stgRefillCache.src !== saved) {
+    const map = {};
+    saved.items.forEach(it => { map[stgRefillKey(it.key)] = Number(it.days); });
+    __stgRefillCache = { src: saved, value: { version: JSON.stringify(saved), defaultDays: Number(saved.defaultDays) || 30, map } };
+  }
+  return __stgRefillCache.value;
+};
+
+// สิทธิ์ตาม Role (Role x ฟังก์ชัน) - public/permissions.js ใช้ร่วมกับเซิร์ฟเวอร์ เก็บใน config คีย์ RolePermissions
+function stgRolePermissionsResolved() {
+  const P = window.QMPermissions;
+  const saved = window.AppData && window.AppData.config && window.AppData.config[P.CONFIG_KEY];
+  return P.resolve(saved);
+}
+
 // Product/SubProduct เป็น "กลุ่ม" ที่ต้อง Mapping กับค่าดิบจากคอลัมน์สินค้าในไฟล์ที่ import เข้ามาจริง
 // (แต่ละ item จะมี rawValues: string[] เพิ่มจากหมวดอื่นๆ ที่เป็นแค่รายชื่อเฉยๆ) ต่างจาก Channel/SubChannel/Admin
 // ซึ่งยังเป็นแค่รายชื่อ dropdown ธรรมดา ไม่มี mapping - เพราะ dashboard.html จับ Channel/SubChannel/Admin จาก
@@ -103,13 +135,28 @@ const SETTINGS_ROLE_PERMISSIONS = {
   'Sales Admin': 'ดูเฉพาะข้อมูลของตัวเอง (ตามชื่อแอดมิน) ได้อย่างเดียว (Import/Export ไม่ได้)'
 };
 
-function stgRolePermission(role) {
-  return SETTINGS_ROLE_PERMISSIONS[role] || '-';
+// หน้าที่ของ Role = ฟังก์ชันที่ติ๊กไว้ในตารางสิทธิ์ตาม Role จัดกลุ่มตามหน้าที่ (Dashboard / Membership / ข้อมูล)
+function stgRoleDutyGroups(role) {
+  const perms = stgRolePermissionsResolved()[role] || [];
+  const groups = [];
+  window.QMPermissions.FEATURES.forEach(f => {
+    if (perms.indexOf(f.id) === -1) return;
+    let g = groups.find(x => x.name === f.group);
+    if (!g) groups.push(g = { name: f.group, items: [] });
+    g.items.push(f.short);
+  });
+  return groups;
 }
-
-// สิทธิ์หน้า Membership ตาม Role (บังคับที่ lib/userStore.js MEMBERSHIP_LEVELS)
-function stgMembershipText(role) {
-  return role === 'Sales Admin' ? 'รายชื่อ + โน้ต' : 'ดูได้ทั้งหน้า';
+function stgRolePermission(role) {
+  if (!window.QMPermissions) return SETTINGS_ROLE_PERMISSIONS[role] || '-';
+  const groups = stgRoleDutyGroups(role);
+  return groups.length ? groups.map(g => g.name + ': ' + g.items.join(', ')).join(' · ') : 'ไม่มีสิทธิ์ใช้งาน';
+}
+function stgRolePermissionHtml(role) {
+  if (!window.QMPermissions) return stgEscapeHtml(stgRolePermission(role));
+  const groups = stgRoleDutyGroups(role);
+  if (!groups.length) return '<span class="stg-mig-sub">ไม่มีสิทธิ์ใช้งาน</span>';
+  return groups.map(g => `<div class="stg-duty"><b>${stgEscapeHtml(g.name)}</b> ${g.items.map(i => `<span>${stgEscapeHtml(i)}</span>`).join('')}</div>`).join('');
 }
 
 // --- Demo default data (ใช้ตอนยังไม่เคยบันทึกอะไรเลย) ---
@@ -180,6 +227,8 @@ function settingsResolveConfig(state) {
   });
   if (saved[MIGRATION_RULES_KEY] && typeof saved[MIGRATION_RULES_KEY] === 'object') out[MIGRATION_RULES_KEY] = saved[MIGRATION_RULES_KEY];
   if (saved[SEGMENT_RULES_KEY] && typeof saved[SEGMENT_RULES_KEY] === 'object') out[SEGMENT_RULES_KEY] = saved[SEGMENT_RULES_KEY];
+  if (saved[REFILL_DAYS_KEY] && typeof saved[REFILL_DAYS_KEY] === 'object') out[REFILL_DAYS_KEY] = saved[REFILL_DAYS_KEY];
+  if (window.QMPermissions && saved[window.QMPermissions.CONFIG_KEY] && typeof saved[window.QMPermissions.CONFIG_KEY] === 'object') out[window.QMPermissions.CONFIG_KEY] = saved[window.QMPermissions.CONFIG_KEY];
   return out;
 }
 
@@ -358,7 +407,8 @@ async function settingsMaybeImportLegacy() {
 // CEO เปิด Settings ได้เฉพาะแท็บ Import Data (Super Admin เห็นทุกแท็บ) - API ส่วนอื่น (ผู้ใช้/ตัวเลือก ฯลฯ) ยังเป็นของ
 // Super Admin เท่านั้นที่เซิร์ฟเวอร์ จึงไม่โหลดเลยสำหรับ CEO
 function stgIsImportOnly() {
-  return !!(window.currentUser && window.currentUser.role === 'CEO');
+  const u = window.currentUser;
+  return !!(u && u.role !== 'Super Admin' && typeof window.qmCan === 'function' && window.qmCan('import'));
 }
 
 function renderSettings() {
@@ -748,8 +798,102 @@ function stgBuildSegmentSection() {
         <label for="stg-seg-refillBuffer"><b>Buffer ของรอบเติม (rw)</b><br><span class="stg-mig-sub">rw = จำนวนวันที่สินค้าใช้หมด × Buffer เช่น 30 วัน × 1.1 = 33 วัน (1.1 = เผื่อ 10%)</span></label>
         <span class="stg-seg-value"><input type="number" id="stg-seg-refillBuffer" class="stg-input stg-mig-input" min="0.1" step="0.1" value="${stgEscapeHtml(r.refillBuffer)}"> เท่า</span>
       </div>
+    </div>
+    ${stgBuildRefillSection()}`;
+}
+
+// รอบเติมของแต่ละสินค้า (ชื่อตามคอลัมน์สินค้า/Product Set ในข้อมูล เช่น "PLUS = 10") - Segment 2 ดูทีละสินค้าตามตารางนี้
+function stgRefillRowHtml(key, days) {
+  return `<tr class="stg-refill-row">
+    <td style="text-align:left;"><input type="text" class="stg-input stg-refill-key" value="${stgEscapeHtml(key)}" placeholder="เช่น PLUS = 10" maxlength="200"></td>
+    <td><input type="number" class="stg-input stg-mig-input stg-refill-days" min="1" max="3650" step="1" value="${stgEscapeHtml(days)}"> วัน</td>
+    <td><button type="button" class="stg-icon-btn stg-icon-btn-danger" title="ลบสินค้านี้" onclick="this.closest('tr').remove()"><i class="fas fa-trash"></i></button></td>
+  </tr>`;
+}
+// สินค้าในข้อมูลที่ยังไม่มีในตาราง (ใช้รอบเติมเริ่มต้น) - คลิกเพื่อเพิ่ม
+function stgRefillMissingProducts(cfg) {
+  const known = new Set(cfg.items.map(it => stgRefillKey(it.key)));
+  const found = new Set();
+  const data = (typeof rawData !== 'undefined') ? rawData : [];
+  data.forEach(row => {
+    const v = typeof getRowValue === 'function' ? getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) : '';
+    String(v || '').split('|').map(stgRefillKey).forEach(k => { if (k && !known.has(k)) found.add(k); });
+  });
+  return Array.from(found).sort().slice(0, 60);
+}
+function stgBuildRefillSection() {
+  const cfg = stgGetRefillDays();
+  const missing = stgRefillMissingProducts(cfg);
+  return `
+    <div class="stg-card" style="margin-top:18px;">
+      <div class="stg-section-toolbar">
+        <div>
+          <h3>รอบเติมสินค้า (Segment 2 ทีละสินค้า)</h3>
+          <p class="stg-mig-sub">จำนวนวันที่สินค้าแต่ละชุดใช้หมด &middot; rw = วัน × Buffer &middot; ลูกค้าที่สินค้าตัวไหนถึงรอบ REFILL จะขึ้นในคอลัมน์ "สินค้าใกล้หมด" ของหน้า Membership &middot; ชื่อสินค้าต้องตรงกับในข้อมูล (ไม่สนตัวพิมพ์เล็ก/ใหญ่)</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="stg-btn stg-btn-ghost" onclick="stgResetRefillDays()"><i class="fas fa-rotate-left"></i> คืนค่าเริ่มต้น</button>
+          <button class="stg-btn stg-btn-primary" id="stg-refill-save-btn" onclick="stgSaveRefillDays()"><i class="fas fa-save"></i> บันทึกรอบเติม</button>
+        </div>
+      </div>
+      <div class="stg-seg-row">
+        <label for="stg-refill-default"><b>สินค้าที่ไม่อยู่ในตาราง</b><br><span class="stg-mig-sub">ใช้รอบเติมนี้ (และเป็นรอบขั้นต่ำของ Segment 2 จากออเดอร์ล่าสุด)</span></label>
+        <span class="stg-seg-value"><input type="number" id="stg-refill-default" class="stg-input stg-mig-input" min="1" max="3650" step="1" value="${stgEscapeHtml(cfg.defaultDays)}"> วัน</span>
+      </div>
+      ${missing.length ? `<div class="stg-refill-missing"><span class="stg-mig-sub">สินค้าในข้อมูลที่ยังไม่มีรอบเติม (คลิกเพื่อเพิ่ม):</span>
+        ${missing.map(k => `<button type="button" class="stg-chip-btn" data-key="${stgEscapeHtml(k)}" onclick="stgAddRefillRow(this.dataset.key); this.remove();">+ ${stgEscapeHtml(k)}</button>`).join('')}</div>` : ''}
+      <div class="stg-table-wrapper" style="max-height:420px; overflow-y:auto; margin-top:10px;">
+        <table class="stg-table">
+          <thead><tr><th style="text-align:left;">สินค้า</th><th>รอบเติม</th><th style="width:60px;"></th></tr></thead>
+          <tbody id="stg-refill-body">${cfg.items.map(it => stgRefillRowHtml(it.key, it.days)).join('')}</tbody>
+        </table>
+      </div>
+      <button type="button" class="stg-btn stg-btn-ghost" style="margin-top:10px;" onclick="stgAddRefillRow('')"><i class="fas fa-plus"></i> เพิ่มสินค้า</button>
     </div>`;
 }
+window.stgAddRefillRow = function(key) {
+  const body = document.getElementById('stg-refill-body');
+  if (!body) return;
+  body.insertAdjacentHTML('afterbegin', stgRefillRowHtml(key || '', stgGetRefillDays().defaultDays));
+  const input = body.querySelector('.stg-refill-days');
+  if (input) input.focus();
+};
+function stgPersistRefillDays(value, successMessage) {
+  const btn = document.getElementById('stg-refill-save-btn');
+  if (btn) btn.disabled = true;
+  settingsApiSaveConfig(REFILL_DAYS_KEY, value).then(saved => {
+    window.AppData.config[REFILL_DAYS_KEY] = saved;
+    stgNotifyChange('config', { category: REFILL_DAYS_KEY });
+    const body = document.getElementById('stg-maintab-body');
+    if (body && __settingsUi.mainTab === 'segment') body.innerHTML = stgBuildSegmentSection();
+    stgToast(successMessage, 'success');
+  }).catch(err => {
+    console.error('[Settings] บันทึกรอบเติมสินค้าไม่สำเร็จ', err);
+    stgToast('บันทึกไม่สำเร็จ: ' + (err && err.message ? err.message : err), 'error');
+    if (btn) btn.disabled = false;
+  });
+}
+window.stgSaveRefillDays = function() {
+  const isDay = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 3650;
+  const def = document.getElementById('stg-refill-default');
+  if (!def || !isDay(def.value)) { stgToast('รอบเติมต้องเป็นจำนวนเต็ม 1 ถึง 3650 วัน', 'error'); if (def) def.focus(); return; }
+  const items = [], seen = new Set();
+  for (const tr of document.querySelectorAll('#stg-refill-body .stg-refill-row')) {
+    const keyEl = tr.querySelector('.stg-refill-key'), daysEl = tr.querySelector('.stg-refill-days');
+    const key = stgRefillKey(keyEl.value);
+    if (!key && !String(daysEl.value).trim()) continue; // แถวว่างที่เพิ่มแล้วไม่ได้กรอก
+    if (!key) { stgToast('กรุณากรอกชื่อสินค้าให้ครบ', 'error'); keyEl.focus(); return; }
+    if (seen.has(key)) { stgToast('สินค้า ' + key + ' ซ้ำกัน', 'error'); keyEl.focus(); return; }
+    if (!isDay(daysEl.value)) { stgToast('รอบเติมของ ' + key + ' ต้องเป็นจำนวนเต็ม 1 ถึง 3650 วัน', 'error'); daysEl.focus(); return; }
+    seen.add(key);
+    items.push({ key, days: Number(daysEl.value) });
+  }
+  stgPersistRefillDays({ defaultDays: Number(def.value), items }, 'บันทึกรอบเติมสินค้าแล้ว');
+};
+window.stgResetRefillDays = function() {
+  if (!confirm('คืนค่ารอบเติมสินค้าทั้งหมดเป็นค่าเริ่มต้นใช่หรือไม่?')) return;
+  stgPersistRefillDays(stgDefaultRefillDays(), 'คืนค่าเริ่มต้นแล้ว');
+};
 
 function stgPersistSegmentRules(rules, successMessage) {
   const btn = document.getElementById('stg-seg-save-btn');
@@ -1086,6 +1230,7 @@ function stgBuildUsersSection() {
   const users = window.AppData.users || [];
   return `
     ${stgBuildAccessRequestsPanel()}
+    ${stgBuildRoleMatrix()}
     <div class="stg-card">
       <div class="stg-section-toolbar">
         <div>
@@ -1104,20 +1249,18 @@ function stgBuildUsersSection() {
               <th style="text-align:left;">Username</th>
               <th style="text-align:left;">ชื่อ</th>
               <th>Role</th>
-              <th style="text-align:left;">หน้าที่</th>
-              <th title="สิทธิ์หน้า Membership กำหนดตาม Role">Membership</th>
+              <th style="text-align:left;" title="ฟังก์ชันที่ Role นี้ใช้ได้ (ตั้งที่ตารางสิทธิ์ตาม Role ด้านบน)">หน้าที่</th>
               <th>สถานะ</th>
               <th style="width:130px;">จัดการ</th>
             </tr>
           </thead>
           <tbody>
-            ${users.length === 0 ? `<tr><td colspan="7" class="stg-empty">ยังไม่มีผู้ใช้งาน</td></tr>` : users.map(u => `
+            ${users.length === 0 ? `<tr><td colspan="6" class="stg-empty">ยังไม่มีผู้ใช้งาน</td></tr>` : users.map(u => `
               <tr>
                 <td style="text-align:left; font-weight:600;">${stgEscapeHtml(u.username)}</td>
                 <td style="text-align:left;">${stgEscapeHtml(u.name)}</td>
                 <td><span class="stg-role-badge">${stgEscapeHtml(u.role)}</span></td>
-                <td style="text-align:left; color:#7a665e; font-size:12px;">${stgEscapeHtml(u.permission || stgRolePermission(u.role))}</td>
-                <td><span class="stg-badge stg-badge-on">${stgMembershipText(u.role)}</span></td>
+                <td style="text-align:left; color:#7a665e; font-size:12px;">${stgRolePermissionHtml(u.role)}${u.role === 'Sales Admin' && u.adminName ? `<div class="stg-duty"><b>ชื่อแอดมิน</b> <span>${stgEscapeHtml(u.adminName)}</span></div>` : ''}</td>
                 <td>
                   <span class="stg-badge ${u.active ? 'stg-badge-on' : 'stg-badge-off'}" style="cursor:pointer;"
                     title="คลิกเพื่อสลับสถานะ" onclick="stgToggleUserActive('${u.id}')">
@@ -1278,7 +1421,10 @@ window.stgOpenUserModal = function(userId) {
     </div>
     <div class="stg-form-group">
       <label>${isEdit ? 'รีเซ็ต Password (เว้นว่างไว้หากไม่เปลี่ยน)' : 'Password'}</label>
-      <input type="password" id="stg-user-password" class="stg-input" placeholder="${isEdit ? '••••••••' : 'อย่างน้อย 8 ตัวอักษร'}" autocomplete="new-password">
+      <div class="stg-pw-wrap">
+        <input type="password" id="stg-user-password" class="stg-input" placeholder="${isEdit ? '••••••••' : 'อย่างน้อย 8 ตัวอักษร'}" autocomplete="new-password">
+        <button type="button" class="stg-pw-eye" onclick="stgTogglePassword('stg-user-password', this)" title="แสดงรหัสผ่าน" aria-label="แสดงรหัสผ่าน"><i class="fas fa-eye"></i></button>
+      </div>
     </div>
     <div class="stg-form-group">
       <label>ชื่อ - นามสกุล</label>
@@ -1300,8 +1446,9 @@ window.stgOpenUserModal = function(userId) {
       </select>
     </div>
     <div class="stg-form-group">
-      <label>หน้าที่ (สิทธิ์การเข้าถึง)</label>
-      <textarea id="stg-user-permission" class="stg-input" rows="3" placeholder="เช่น เข้าถึงข้อมูลทั้งหมด ยกเว้นหน้า Settings">${stgEscapeHtml(user && user.permission ? user.permission : stgRolePermission(user ? user.role : SETTINGS_ROLES[0]))}</textarea>
+      <label>หน้าที่ (สิทธิ์การเข้าถึง ตาม Role)</label>
+      <div id="stg-user-duties" class="stg-duties-box">${stgRolePermissionHtml(user ? user.role : SETTINGS_ROLES[0])}</div>
+      <p class="stg-mig-sub" style="margin:6px 0 0;">เปลี่ยนสิทธิ์ของ Role ได้ที่ตาราง "สิทธิ์ตาม Role" ในหน้าจัดการผู้ใช้งาน</p>
     </div>
     <div class="stg-form-group">
       <label>สถานะ</label>
@@ -1318,8 +1465,8 @@ window.stgOpenUserModal = function(userId) {
   const adminNameGroup = document.getElementById('stg-user-adminname-group');
   if (adminNameGroup) adminNameGroup.style.display = roleSelect.value === 'Sales Admin' ? '' : 'none';
   roleSelect.onchange = () => {
-    const permField = document.getElementById('stg-user-permission');
-    if (permField) permField.value = stgRolePermission(roleSelect.value);
+    const duties = document.getElementById('stg-user-duties');
+    if (duties) duties.innerHTML = stgRolePermissionHtml(roleSelect.value);
     if (adminNameGroup) adminNameGroup.style.display = roleSelect.value === 'Sales Admin' ? '' : 'none';
   };
 
@@ -1336,7 +1483,7 @@ function stgSaveUserModal(userId) {
   const role = document.getElementById('stg-user-role').value;
   const adminNameRaw = document.getElementById('stg-user-adminname')?.value.trim() || '';
   const adminName = role === 'Sales Admin' ? adminNameRaw : null;
-  const permission = document.getElementById('stg-user-permission').value.trim();
+  const permission = stgRolePermission(role); // ข้อความสรุปหน้าที่ (สิทธิ์จริงมาจากตารางสิทธิ์ตาม Role)
   const active = document.getElementById('stg-user-active').value === '1';
 
   if (!isEdit && !username) { stgToast('กรุณากรอก Username', 'error'); return; }
@@ -1406,6 +1553,93 @@ window.stgDeleteUser = function(userId) {
     console.error('[Settings] ลบผู้ใช้งานไม่สำเร็จ', err);
     stgToast('ลบผู้ใช้งานไม่สำเร็จ', 'error');
   });
+};
+
+// ไอคอนรูปตา: สลับแสดง/ซ่อนรหัสผ่านที่กำลังพิมพ์
+window.stgTogglePassword = function(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (!input) return;
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  if (btn) {
+    btn.innerHTML = `<i class="fas ${show ? 'fa-eye-slash' : 'fa-eye'}"></i>`;
+    btn.title = show ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน';
+    btn.setAttribute('aria-label', btn.title);
+  }
+};
+
+// =====================================================
+// สิทธิ์ตาม Role: เปิด/ปิดแต่ละฟังก์ชันของแต่ละ Role (Super Admin ได้ทุกอย่างเสมอ แก้ไม่ได้)
+// เซิร์ฟเวอร์บังคับตามนี้ทุกครั้งที่เรียก (lib/session.js) - Role ที่เหลือแค่ Membership จะเข้าหน้า Membership ทันทีหลัง login
+// =====================================================
+function stgBuildRoleMatrix() {
+  const P = window.QMPermissions;
+  if (!P) return '';
+  const resolved = stgRolePermissionsResolved();
+  let lastGroup = '';
+  const rows = P.FEATURES.map(f => {
+    const head = f.group !== lastGroup ? `<tr class="stg-perm-group"><td colspan="${P.ROLES.length + 1}">${stgEscapeHtml(f.group)}</td></tr>` : '';
+    lastGroup = f.group;
+    return head + `<tr><td style="text-align:left;">${stgEscapeHtml(f.label)}</td>${P.ROLES.map(role => {
+      const locked = role === 'Super Admin';
+      const on = (resolved[role] || []).indexOf(f.id) !== -1;
+      return `<td><input type="checkbox" class="stg-perm-check" data-role="${stgEscapeHtml(role)}" data-feature="${f.id}" ${on ? 'checked' : ''} ${locked ? 'disabled title="Super Admin ใช้ได้ทุกฟังก์ชันเสมอ"' : ''}></td>`;
+    }).join('')}</tr>`;
+  }).join('');
+  return `
+    <div class="stg-card">
+      <div class="stg-section-toolbar">
+        <div>
+          <h3>สิทธิ์ตาม Role</h3>
+          <p class="stg-subtitle">ติ๊กเปิด/ปิดฟังก์ชันที่แต่ละ Role ใช้ได้ · มีผลกับทุกคนใน Role นั้นทันทีหลังบันทึก · Role ที่มีแค่ Membership จะเข้าหน้า Membership ทันทีหลัง login (ไม่ต้อง login ซ้ำ) · หน้า Settings ใช้ได้เฉพาะ Super Admin (Role ที่ Import ได้เห็นแท็บ Import Data)</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="stg-btn stg-btn-ghost" onclick="stgResetRolePermissions()"><i class="fas fa-rotate-left"></i> คืนค่าเริ่มต้น</button>
+          <button class="stg-btn stg-btn-primary" id="stg-perm-save-btn" onclick="stgSaveRolePermissions()"><i class="fas fa-save"></i> บันทึกสิทธิ์</button>
+        </div>
+      </div>
+      <div class="stg-table-wrapper">
+        <table class="stg-table stg-perm-table">
+          <thead><tr><th style="text-align:left;">ฟังก์ชัน</th>${P.ROLES.map(r => `<th>${stgEscapeHtml(r)}</th>`).join('')}</tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function stgPersistRolePermissions(value, successMessage) {
+  const P = window.QMPermissions;
+  const btn = document.getElementById('stg-perm-save-btn');
+  if (btn) btn.disabled = true;
+  settingsApiSaveConfig(P.CONFIG_KEY, value).then(saved => {
+    window.AppData.config[P.CONFIG_KEY] = saved;
+    stgNotifyChange('config', { category: P.CONFIG_KEY });
+    stgSwitchMainTab('users');
+    stgToast(successMessage, 'success');
+  }).catch(err => {
+    console.error('[Settings] บันทึกสิทธิ์ตาม Role ไม่สำเร็จ', err);
+    stgToast('บันทึกไม่สำเร็จ: ' + (err && err.message ? err.message : err), 'error');
+    if (btn) btn.disabled = false;
+  });
+}
+
+window.stgSaveRolePermissions = function() {
+  const P = window.QMPermissions;
+  const value = {};
+  P.ROLES.filter(r => r !== 'Super Admin').forEach(r => { value[r] = []; });
+  document.querySelectorAll('.stg-perm-check').forEach(cb => {
+    const role = cb.dataset.role;
+    if (role !== 'Super Admin' && cb.checked && value[role]) value[role].push(cb.dataset.feature);
+  });
+  stgPersistRolePermissions(value, 'บันทึกสิทธิ์ตาม Role แล้ว');
+};
+
+window.stgResetRolePermissions = function() {
+  const P = window.QMPermissions;
+  if (!confirm('คืนค่าสิทธิ์ของทุก Role เป็นค่าเริ่มต้นใช่หรือไม่?')) return;
+  const value = {};
+  P.ROLES.filter(r => r !== 'Super Admin').forEach(r => { value[r] = P.DEFAULTS[r].slice(); });
+  stgPersistRolePermissions(value, 'คืนค่าเริ่มต้นแล้ว');
 };
 
 // --- Modal helpers ---
@@ -1641,6 +1875,25 @@ function stgInjectStyles() {
     .stg-seg-row .stg-seg-value { margin-left: auto; min-width: 110px; white-space: nowrap; }
     .stg-mig-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
     .stg-mig-sub { font-size: 12px; color: #64748b; margin: 2px 0 0 0; }
+    .stg-refill-key { width: 100%; max-width: 360px; padding: 5px 8px; }
+    .stg-refill-missing { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+    .stg-chip-btn { border: 1px dashed #cbd5e1; background: #fff; color: #475569; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; cursor: pointer; }
+    .stg-chip-btn:hover { border-color: #1e293b; color: #1e293b; }
+    /* ตารางสิทธิ์ตาม Role */
+    .stg-perm-table td:first-child { max-width: 420px; }
+    .stg-perm-group td { background: #f8fafc; font-weight: 700; color: #1e293b; text-align: left !important; font-size: 12.5px; }
+    .stg-perm-check { width: 17px; height: 17px; cursor: pointer; accent-color: #1e293b; }
+    .stg-perm-check:disabled { cursor: not-allowed; opacity: .55; }
+    /* หน้าที่ของ Role จัดกลุ่มตามหน้าที่ */
+    .stg-duty { margin: 2px 0; line-height: 1.7; }
+    .stg-duty b { color: #334155; margin-right: 4px; }
+    .stg-duty span { display: inline-block; margin: 1px 3px 1px 0; padding: 1px 8px; border-radius: 6px; background: #f1f5f9; color: #475569; font-size: 11.5px; }
+    .stg-duties-box { border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px; background: #f8fafc; font-size: 12.5px; }
+    /* ไอคอนรูปตาในช่องรหัสผ่าน */
+    .stg-pw-wrap { position: relative; }
+    .stg-pw-wrap .stg-input { padding-right: 40px; width: 100%; box-sizing: border-box; }
+    .stg-pw-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: transparent; color: #64748b; width: 30px; height: 30px; border-radius: 6px; cursor: pointer; }
+    .stg-pw-eye:hover { background: #f1f5f9; color: #1e293b; }
 
     .stg-badge { display: inline-block; padding: 3px 12px; border-radius: 20px; font-size: 11.5px; font-weight: 700; }
     .stg-badge-on { background: rgba(25,135,84,0.1); color: #198754; }

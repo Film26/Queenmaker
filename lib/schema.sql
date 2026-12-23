@@ -201,9 +201,11 @@ CREATE TABLE IF NOT EXISTS org_sheet_sources (
 );
 
 -- Regular sheet links are read with the Google permission of the Super Admin/CEO who linked them
--- (no service account): their email and read-only refresh token (encrypted, lib/secretBox.js).
+-- (no service account): their email and refresh token (encrypted, lib/secretBox.js).
 ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS google_email TEXT;
 ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS refresh_token TEXT;
+-- whether that permission may also write (CRM link only, for lib/membershipSheet.js); older links are read-only
+ALTER TABLE org_sheet_sources ADD COLUMN IF NOT EXISTS can_write BOOLEAN NOT NULL DEFAULT false;
 
 -- A regular sheet link waiting for the linking person's Google sign-in (lib/sheetSource.js), ~10 minutes.
 CREATE TABLE IF NOT EXISTS org_sheet_link_requests (
@@ -220,3 +222,14 @@ ALTER TABLE org_sheet_link_requests ADD COLUMN IF NOT EXISTS error TEXT;
 ALTER TABLE org_sheet_link_requests ADD COLUMN IF NOT EXISTS row_count INTEGER;
 ALTER TABLE org_sheet_link_requests ADD COLUMN IF NOT EXISTS google_email TEXT;
 ALTER TABLE org_sheet_link_requests ADD COLUMN IF NOT EXISTS return_to TEXT;
+
+-- Customers a Manager/Super Admin moved to another admin (MEMBERSHIP > ผู้ดูแล, lib/assignStore.js).
+-- customer_key = public/customer-key.js; the new admin sees every row of that customer, the old one none.
+CREATE TABLE IF NOT EXISTS customer_assignments (
+  org_id TEXT NOT NULL,
+  customer_key TEXT NOT NULL,
+  admin_name TEXT NOT NULL,
+  assigned_by TEXT,
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (org_id, customer_key)
+);

@@ -6,7 +6,13 @@
 // - ตัวกรอง Rolling / YTD เลือก "ช่วงที่ดูยอดซื้อ" (นับเฉพาะลูกค้าที่มียอดในช่วงนั้น) ส่วน Tier ยึด Rolling 12 เดือนเสมอ
 //   นับถอยหลังจากวันสุดท้ายของช่วง: วันที่ล่าสุดในข้อมูล หรือ 31 ธ.ค. เมื่อดูปีที่ผ่านมา (= ยอดทั้งปีนั้นพอดี)
 // - Segment 1/2 (เกณฑ์แก้ได้ใน Settings > แบ่งกลุ่มลูกค้า) นับจาก "วันที่ล่าสุดในข้อมูล" ไม่ใช่วันนี้
-//   ตัวเลขจึงไม่เปลี่ยนเองถ้าข้อมูลไม่ได้อัปเดต
+//   ตัวเลขจึงไม่เปลี่ยนเองถ้าข้อมูลไม่ได้อัปเดต - Segment 2 ดูทีละสินค้า (รอบเติมของแต่ละสินค้าแก้ได้ในหน้าเดียวกัน)
+//   ลูกค้าที่มีสินค้าตัวไหนถึงรอบเติม (REFILL) = Segment 2 เป็น REFILL และแสดงในคอลัมน์ "สินค้าใกล้หมด"
+// - เรียงเริ่มต้น "ลำดับความสำคัญ": REFILL ก่อน แล้วไล่ระดับ (Platinum ใกล้ Diamond ก่อน) ตามยอดที่ขาดถึงระดับถัดไปน้อยไปมาก
+//   Diamond (ไม่มีระดับถัดไป) อยู่ท้าย
+// - ผู้ดูแล (Assign): Role ที่มีสิทธิ์ assign ย้ายลูกค้าไปให้แอดมินอีกคนดูแลได้ (ทีละคนหรือหลายคน) - ย้ายจริง: แอดมินใหม่เห็นลูกค้า
+//   และประวัติทั้งหมด แอดมินเดิมไม่เห็นแล้ว (กรองที่เซิร์ฟเวอร์ lib/assignStore.js)
+// - โน้ต/สถานะที่บันทึก เข้าแท็บ "Membership" ของชีต CRM ที่เชื่อมไว้ด้วย (lib/membershipSheet.js)
 
 // เรียงจากระดับสูงสุดลงมา (สีตามเกณฑ์ Customer Tier): color = สีแท่ง/กรอบ, fg = สีตัวอักษร, soft/band = พื้นอ่อน
 const MEMBERSHIP_TIERS = [
@@ -38,7 +44,9 @@ const MEMBERSHIP_NEAR_UPGRADE = 0.8;
 // customer = id ของลูกค้าที่เปิดดูรายละเอียดอยู่ (null = หน้ารายชื่อ), historyAll = แสดงประวัติออเดอร์ครบทุกรายการ
 // notes = โน้ตของแต่ละ Member จาก /api/notes (null = ยังไม่โหลด) - คีย์คือ id ของ Member (getCustomerUniqueId)
 // period = ช่วงที่ดู ('rolling' | 'ytd'), year = ปีที่ดูเมื่อเลือก ytd, seg1/seg2 = ตัวกรอง Segment ของตาราง
-const memState = { search: '', tier: 'all', group: 'all', period: 'rolling', year: null, seg1: 'all', seg2: 'all', sort: 'spend', page: 1, customer: null, historyAll: false, listScroll: 0, notes: null };
+// statusOptions = ตัวเลือกคอลัมน์สถานะ (/api/notes/status-options), assignments = ผู้ดูแลที่ถูกย้าย (/api/notes?resource=assign)
+// owner = ตัวกรองผู้ดูแล, selected = ลูกค้าที่ติ๊กไว้สำหรับมอบหมายทีละหลายคน
+const memState = { search: '', tier: 'all', group: 'all', period: 'rolling', year: null, seg1: 'all', seg2: 'all', owner: 'all', sort: 'priority', page: 1, customer: null, historyAll: false, listScroll: 0, notes: null, statusOptions: null, assignments: null, selected: new Set() };
 let memCache = { src: null, base: null, key: null, data: null };
 
 function memEsc(v) {
@@ -68,9 +76,29 @@ function memSumWindow(c, win) {
   });
   return { spend, orders };
 }
+// ชื่อสินค้าเทียบกับตารางรอบเติม (ตัวพิมพ์ใหญ่ เว้นวรรคเดียว) และกลุ่มสินค้า = ข้อความก่อน "=" เช่น "PLUS = 10" -> "PLUS"
+const memProductKey = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+const memProductFamily = (key) => key.split('=')[0].trim() || key;
+const memDaysBetween = (a, b) => (a && b ? Math.round((memToTime(b) - memToTime(a)) / 86400000) : Infinity);
+// Segment 2 ทีละกลุ่มสินค้า: วันนับจากครั้งล่าสุดที่ซื้อสินค้ากลุ่มนั้น เทียบรอบเติมของชุดที่ซื้อครั้งนั้น (getProductDays x Buffer)
+function memProductSegments(c, latest) {
+  const buffer = window.getSegmentRules().refillBuffer;
+  return Object.keys(c.families || {}).map(fam => {
+    const f = c.families[fam];
+    const days = memDaysBetween(f.last, latest);
+    const rw = Math.round(getProductDays(f.key) * buffer);
+    return { family: fam, key: f.key, days, rw, seg: getCustomerSegments(days, rw).segment2 };
+  }).sort((a, b) => a.days - b.days);
+}
 function memSegmentsOf(c, latest) {
-  const days = c.last && latest ? Math.round((memToTime(latest) - memToTime(c.last)) / 86400000) : Infinity;
-  return Object.assign({ days }, getCustomerSegments(days, getRefillWindow(c.lastProduct)));
+  const days = memDaysBetween(c.last, latest);
+  const seg = getCustomerSegments(days, getRefillWindow(c.lastProduct));
+  const products = memProductSegments(c, latest);
+  const refill = products.filter(p => p.seg === 'REFILL').map(p => p.family);
+  // สินค้าตัวไหนถึงรอบเติม = REFILL แม้ออเดอร์ล่าสุดจะเป็นสินค้าอื่น
+  const segment2 = refill.length ? 'REFILL' : seg.segment2;
+  if (segment2 === 'REFILL' && !refill.length && c.lastProduct) refill.push(c.lastProduct);
+  return { days, segment1: seg.segment1, segment2, refill, products };
 }
 function memMaskPhone(p) {
   const d = String(p || '').replace(/\D/g, '');
@@ -96,7 +124,7 @@ function memBuildBase(rows) {
     if (!id) return;
     let c = byId.get(id);
     if (!c) {
-      c = { id, name: '', phone: '', spendByYear: {}, ordersByYear: {}, orderKeys: new Set(), tx: [], first: null, last: null, lastChannel: '', lastProduct: '', channels: {}, rowCount: 0, kidesRows: 0, rows: [] };
+      c = { id, name: '', phone: '', spendByYear: {}, ordersByYear: {}, orderKeys: new Set(), tx: [], first: null, last: null, lastChannel: '', lastProduct: '', lastAdmin: '', families: {}, channels: {}, rowCount: 0, kidesRows: 0, rows: [] };
       byId.set(id, c);
     }
     if (!c.name) c.name = String(getRowValue(row, ['CustomerName', 'Customer Name', 'ชื่อ (ลูกค้า)', 'ชื่อลูกค้า', 'ชื่อ']) || '').trim();
@@ -113,9 +141,17 @@ function memBuildBase(rows) {
     const val = d.y * 10000 + d.m * 100 + d.d;
     const dd = { y: d.y, m: d.m, d: d.d, val };
     if (!c.first || val < c.first.val) c.first = dd;
+    const prodStr = String(getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) || '');
+    // ครั้งล่าสุดที่ซื้อแต่ละกลุ่มสินค้า และชุดที่ซื้อครั้งนั้น (Segment 2 ทีละสินค้า ดู memProductSegments)
+    prodStr.split('|').map(memProductKey).filter(Boolean).forEach(key => {
+      const fam = memProductFamily(key);
+      const f = c.families[fam];
+      if (!f || val >= f.last.val) c.families[fam] = { last: dd, key };
+    });
     if (!c.last || val >= c.last.val) {
       c.last = dd;
-      c.lastProduct = String(getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) || ''); // หารอบเติมสินค้า (Segment 2) เหมือน InsightHub
+      c.lastProduct = prodStr; // หารอบเติมสินค้า (Segment 2) เหมือน InsightHub
+      c.lastAdmin = typeof getNormalizedAdmin === 'function' ? String(getNormalizedAdmin(row) || '').trim() : '';
       // ช่องทางของออเดอร์ล่าสุด เช่น "Facebook · FBK" (Sub Channel ต่อท้ายเมื่อไม่ซ้ำกับช่องทางหลัก)
       const subRaw = sub && sub !== 'UNKNOWN' && sub !== String(ch).toUpperCase() ? String(getNormalizedSubChannel(row)).trim() : '';
       c.lastChannel = [ch, subRaw].filter(Boolean).join(' · ');
@@ -132,6 +168,7 @@ function memBuildBase(rows) {
   const customers = Array.from(byId.values()).map(c => ({
     id: c.id, name: c.name || '(ไม่มีชื่อ)', phone: c.phone, spendByYear: c.spendByYear, ordersByYear: c.ordersByYear,
     tx: c.tx, first: c.first, last: c.last, rows: c.rows, lastChannel: c.lastChannel || '-', lastProduct: c.lastProduct,
+    lastAdmin: c.lastAdmin && c.lastAdmin !== 'Unknown' ? c.lastAdmin : '', families: c.families,
     group: memGroupById(c.kidesRows * 2 > c.rowCount ? 'kides' : 'main'),
     topChannel: Object.keys(c.channels).sort((a, b) => c.channels[b] - c.channels[a])[0] || '-'
   }));
@@ -147,7 +184,8 @@ function buildMembershipData() {
   if (memState.year === null || base.years.indexOf(memState.year) === -1) memState.year = base.years[0] || null;
   const year = memState.year;
   const rules = window.getSegmentRules();
-  const key = [memState.period, year, JSON.stringify(rules)].join('|');
+  const refillCfg = typeof window.getRefillDaysConfig === 'function' ? window.getRefillDaysConfig() : null;
+  const key = [memState.period, year, JSON.stringify(rules), refillCfg ? refillCfg.version : ''].join('|');
   if (memCache.key === key && memCache.data) return memCache.data;
 
   const now = new Date();
@@ -171,7 +209,8 @@ function buildMembershipData() {
       id: c.id, name: c.name, phone: c.phone, group: c.group, spend, orders,
       aov: orders ? spend / orders : 0, first: c.first, last: c.last,
       tierSpend, tier, ytdTier: memTierOf(spend, c.group), next, nextMin, toNext: next ? Math.max(0, nextMin - tierSpend) : 0,
-      seg1: seg.segment1, seg2: seg.segment2, active: seg.days <= rules.s1Active, topChannel: c.topChannel, lastChannel: c.lastChannel
+      seg1: seg.segment1, seg2: seg.segment2, refill: seg.refill, active: seg.days <= rules.s1Active, topChannel: c.topChannel,
+      lastChannel: c.lastChannel, lastAdmin: c.lastAdmin
     };
   });
   // showYtdTier: ดู YTD ของปีปัจจุบัน -> แสดงยอด 12 เดือนและ Tier ที่คิดจาก YTD ไว้เทียบ (ปีที่ผ่านมา 2 แบบเท่ากัน)
@@ -353,7 +392,22 @@ function memInjectStyles() {
     .mem-pf-prod span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mem-pf-prod .bar { height: 6px; border-radius: 3px; background: #e2e8f0; overflow: hidden; }
     .mem-pf-prod .bar i { display: block; height: 100%; background: #d95f1d; border-radius: 3px; }
-    .mem-pf-items { max-width: 340px; overflow: hidden; text-overflow: ellipsis; }
+    /* รายการสินค้ายาว ขึ้นบรรทัดใหม่แทนการตัดทิ้ง */
+    .mem-table td.mem-pf-items { min-width: 220px; max-width: 460px; white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+    .mem-refill { display: flex; flex-wrap: wrap; gap: 4px; min-width: 120px; max-width: 240px; white-space: normal; }
+    .mem-refill span { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #6d28d9; background: #ede9fe; }
+    .mem-status-select { border: 1px solid #e2e8f0; border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 12px; color: #334155; background: #fff; cursor: pointer; max-width: 160px; }
+    .mem-status-select.set { border-color: #c7d2fe; background: #eef2ff; color: #3730a3; font-weight: 600; }
+    .mem-owner { font-size: 12.5px; }
+    .mem-owner small { display: block; color: #94a3b8; font-size: 11px; }
+    .mem-owner .moved { color: #b45309; font-weight: 700; }
+    .mem-check { width: 16px; height: 16px; cursor: pointer; accent-color: #1e293b; }
+    .mem-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 22px 12px; padding: 10px 14px; border-radius: 12px; background: #fff7f0; border: 1px solid #fde3cf; font-size: 12.5px; color: #475569; }
+    .mem-bulk b { color: #1e293b; }
+    .mem-btn { border: none; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; background: #1e293b; color: #fff; }
+    .mem-btn.light { background: #fff; color: #475569; border: 1px solid #e2e8f0; }
+    .mem-btn:disabled { opacity: .5; cursor: default; }
+    .mem-sheet-btn { display: inline-flex; align-items: center; gap: 6px; }
     #mem-toast { position: fixed; right: 20px; bottom: 20px; z-index: 9999; max-width: min(420px, calc(100vw - 40px)); padding: 12px 18px; border-radius: 12px; font-family: 'Bai Jamjuree', sans-serif; font-size: 13px; font-weight: 600; color: #fff; background: #15803d; box-shadow: 0 10px 28px rgba(15,23,42,0.22); opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity .2s, transform .2s; }
     #mem-toast.show { opacity: 1; transform: translateY(0); }
     #mem-toast.error { background: #b91c1c; }
@@ -506,19 +560,23 @@ function renderMembership() {
           ${tierChips}
           ${segSelect('seg1', 'Segment 1', ['NEW', 'ACTIVE', 'RISK', 'CHURN'])}
           ${segSelect('seg2', 'Segment 2', ['NEW', 'ACTIVE', 'REFILL', 'RISK', 'CHURN'])}
+          ${memCanAssign() ? memOwnerSelect(full) : ''}
           <select class="mem-select" onchange="memSetSort(this.value)" aria-label="เรียงตาม">
+            <option value="priority"${memState.sort === 'priority' ? ' selected' : ''}>เรียง: ลำดับความสำคัญ</option>
             <option value="spend"${memState.sort === 'spend' ? ' selected' : ''}>เรียง: ยอดซื้อ</option>
             <option value="orders"${memState.sort === 'orders' ? ' selected' : ''}>เรียง: จำนวนออเดอร์</option>
             <option value="recent"${memState.sort === 'recent' ? ' selected' : ''}>เรียง: ซื้อล่าสุด</option>
             <option value="next"${memState.sort === 'next' ? ' selected' : ''}>เรียง: ระดับถัดไป (น้อยไปมาก)</option>
             <option value="next-desc"${memState.sort === 'next-desc' ? ' selected' : ''}>เรียง: ระดับถัดไป (มากไปน้อย)</option>
           </select>
+          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนรายชื่อสมาชิกทั้งหมด (Rolling 12 เดือน เรียงตามลำดับความสำคัญ) พร้อมสถานะและโน้ต ลงแท็บ Membership ของชีต CRM ที่เชื่อมไว้"><i class="fas fa-table"></i> อัปเดตชีต Membership</button>` : ''}
         </div>
       </div>
+      <div id="mem-bulk"></div>
       <div class="mem-table-wrap"><table class="mem-table">
-        <thead><tr><th>Member</th><th title="คิดจากยอดซื้อ 12 เดือนย้อนหลัง">Tier (Rolling)</th><th>Group</th>${full.showYtdTier ? '<th class="num">ยอด 12 เดือน</th>' : ''}<th class="num">ยอดซื้อ ${full.label}</th>${full.showYtdTier ? '<th title="ถ้าคิดจากยอดตั้งแต่ต้นปีอย่างเดียว">Tier (YTD)</th>' : ''}<th class="num">ออเดอร์</th><th class="num">ยอดต่อบิล</th><th>ซื้อล่าสุด</th><th>ช่องทางล่าสุด</th><th title="Standard Period">Segment 1</th><th title="Dynamic Refill">Segment 2</th><th>ช่องทางหลัก</th>
+        <thead><tr>${memCanAssign() ? '<th><input type="checkbox" class="mem-check" id="mem-check-page" onclick="memTogglePage(this.checked)" aria-label="เลือกทั้งหน้า"></th>' : ''}<th>Member</th><th title="คิดจากยอดซื้อ 12 เดือนย้อนหลัง">Tier (Rolling)</th><th>Group</th>${full.showYtdTier ? '<th class="num">ยอด 12 เดือน</th>' : ''}<th class="num">ยอดซื้อ ${full.label}</th>${full.showYtdTier ? '<th title="ถ้าคิดจากยอดตั้งแต่ต้นปีอย่างเดียว">Tier (YTD)</th>' : ''}<th class="num">ออเดอร์</th><th class="num">ยอดต่อบิล</th><th>ซื้อล่าสุด</th><th title="Standard Period">Segment 1</th><th title="Dynamic Refill - ดูรอบเติมทีละสินค้า">Segment 2</th><th title="สินค้าที่ถึงรอบเติม (Segment 2 ของสินค้านั้นเป็น REFILL)">สินค้าใกล้หมด</th><th>ช่องทางล่าสุด</th><th title="แอดมินของออเดอร์ล่าสุด">แอดมินล่าสุด</th>
           <th class="mem-th-sort${memState.sort === 'next' || memState.sort === 'next-desc' ? ' active' : ''}" onclick="memToggleNextSort()" title="คลิกเพื่อเรียงตามยอดที่ต้องซื้อเพิ่ม (น้อยไปมาก / มากไปน้อย)">ระดับถัดไป <i class="fas ${memState.sort === 'next' ? 'fa-sort-up' : memState.sort === 'next-desc' ? 'fa-sort-down' : 'fa-sort'}"></i></th>
-          <th>โน้ต</th><th>ติดต่อโดย</th></tr></thead>
+          ${memCanAssign() ? '<th title="แอดมินที่ดูแลลูกค้าคนนี้ (มอบหมายแล้ว = ย้ายจากแอดมินตามออเดอร์)">ผู้ดูแล</th>' : ''}<th>สถานะ</th><th>โน้ต</th><th title="คนที่บันทึกโน้ต/สถานะล่าสุด">ติดต่อล่าสุด</th></tr></thead>
         <tbody id="mem-tbody"></tbody>
       </table></div>
       <div class="mem-pager" id="mem-pager"></div>
@@ -529,11 +587,12 @@ function renderMembership() {
 }
 
 // เปิดจากเมนู MEMBERSHIP = แท็บแยก (/membership หลัง login ที่ /membership-login) แสดงหน้านี้หน้าเดียว ไม่มีเมนูด้านซ้าย
-// จึงต้องมีลิงก์กลับ Dashboard และปุ่ม Export ของตัวเอง (เฉพาะ Role ที่ Export ได้ - EXPORT_ROLES)
+// จึงต้องมีลิงก์กลับ Dashboard และปุ่ม Export ของตัวเอง (เฉพาะ Role ที่มีสิทธิ์ export)
 function memStandalone() { return document.documentElement.classList.contains('membership-only'); }
-function memCanExport() {
-  return memStandalone() && typeof EXPORT_ROLES !== 'undefined' && !!window.currentUser && EXPORT_ROLES.indexOf(window.currentUser.role) !== -1;
-}
+const memCan = (feature) => typeof window.qmCan === 'function' && window.qmCan(feature);
+function memCanExport() { return memStandalone() && memCan('export'); }
+// มอบหมายผู้ดูแล (Manager / Super Admin หรือ Role ที่ตั้งสิทธิ์ assign ไว้)
+function memCanAssign() { return memCan('assign'); }
 
 // หัวหน้าเพจ (ใช้ทั้งตอนมีข้อมูลและยังไม่มีข้อมูล) - extra = ส่วนที่ต่อท้ายใต้ชื่อหน้า เช่นตัวเลขสรุป
 function memHeroHtml(extra) {
@@ -545,7 +604,7 @@ function memHeroHtml(extra) {
       <i class="fas fa-heart mem-hero-deco" style="bottom:40px; right:20%; font-size:16px; color:#8b5cf6;"></i>
       <div class="mem-hero-icon"><i class="fas fa-user-tag"></i></div>
       <h2>Membership Levels</h2>
-      <div class="mem-crumb"><a ${memStandalone() ? 'href="/dashboard.html"' : 'onclick="switchTab(\'overview\')"'}>CRM Dashboard</a> / <b>Membership</b></div>
+      <div class="mem-crumb">${memCrumbHome()}<b>Membership</b></div>
       ${memCanExport() ? '<button type="button" class="mem-export-btn" onclick="exportCurrentView()"><i class="fas fa-file-export"></i> Export รายชื่อสมาชิก</button>' : ''}
       ${extra}
     </div>`;
@@ -567,11 +626,16 @@ function memFilteredMembers() {
     if (memState.tier !== 'all' && m.tier.id !== memState.tier) return false;
     if (memState.seg1 !== 'all' && m.seg1 !== memState.seg1) return false;
     if (memState.seg2 !== 'all' && m.seg2 !== memState.seg2) return false;
+    if (memState.owner !== 'all') {
+      const a = memAssignmentOf(m.id);
+      if (memState.owner === '__assigned' ? !a : memState.owner === '__none' ? !!a : memOwnerOf(m) !== memState.owner) return false;
+    }
     if (!q) return true;
     return m.name.toLowerCase().includes(q) || (qDigits.length >= 3 && String(m.phone).replace(/\D/g, '').includes(qDigits));
   });
   const lastVal = (m) => m.last ? m.last.val : 0;
   const sorters = {
+    priority: memPriorityCompare,
     spend: (a, b) => b.spend - a.spend,
     orders: (a, b) => b.orders - a.orders || b.spend - a.spend,
     recent: (a, b) => lastVal(b) - lastVal(a),
@@ -579,7 +643,14 @@ function memFilteredMembers() {
     next: (a, b) => (a.next ? a.toNext : Infinity) - (b.next ? b.toNext : Infinity),
     'next-desc': (a, b) => (b.next ? b.toNext : -Infinity) - (a.next ? a.toNext : -Infinity)
   };
-  return list.sort(sorters[memState.sort] || sorters.spend);
+  return list.sort(sorters[memState.sort] || sorters.priority);
+}
+
+// ลำดับความสำคัญ: 1) Segment 2 = REFILL (สินค้าใกล้หมด) ก่อน 2) ระดับที่ใกล้ระดับถัดไปที่สุด Platinum -> Gold -> Silver -> Junior
+// (Diamond ไม่มีระดับถัดไป อยู่ท้าย) 3) ยอดที่ขาดถึงระดับถัดไป น้อยไปมาก 4) ยอดซื้อมากไปน้อย
+const memTierRank = (m) => (m.next ? MEMBERSHIP_TIERS.indexOf(m.tier) : MEMBERSHIP_TIERS.length);
+function memPriorityCompare(a, b) {
+  return (b.seg2 === 'REFILL') - (a.seg2 === 'REFILL') || memTierRank(a) - memTierRank(b) || a.toNext - b.toNext || b.spend - a.spend;
 }
 
 function memRenderTable() {
@@ -591,8 +662,11 @@ function memRenderTable() {
   if (memState.page > pages) memState.page = pages;
   const start = (memState.page - 1) * MEMBERSHIP_PAGE_SIZE;
   const pageRows = list.slice(start, start + MEMBERSHIP_PAGE_SIZE);
+  const canAssign = memCanAssign();
+  const cols = 16 + (showYtdTier ? 2 : 0) + (canAssign ? 2 : 0);
   tbody.innerHTML = pageRows.length ? pageRows.map(m => `
     <tr${memFullAccess() ? ` class="mem-row-link" data-id="${memEsc(m.id)}" tabindex="0" title="คลิกเพื่อดูรายละเอียดลูกค้า" onclick="memOpenCustomer(this.dataset.id)" onkeydown="if(event.key==='Enter'){memOpenCustomer(this.dataset.id)}"` : ''}>
+      ${canAssign ? `<td onclick="event.stopPropagation()"><input type="checkbox" class="mem-check" data-id="${memEsc(m.id)}" ${memState.selected.has(m.id) ? 'checked' : ''} onclick="event.stopPropagation(); memToggleSelect(this.dataset.id, this.checked)" aria-label="เลือก ${memEsc(m.name)}"></td>` : ''}
       <td><div class="mem-cust"><div class="mem-avatar" style="${memTierVars(m.tier)}">${memEsc(m.name.trim().charAt(0) || '?')}</div><div><div class="mem-cust-name" title="${memEsc(m.name)}">${memEsc(m.name)}</div><div class="mem-cust-phone">${memEsc(memMaskPhone(m.phone))}</div></div></div></td>
       <td><span class="mem-tier-pill" style="${memTierVars(m.tier)}"><i class="fas ${m.tier.icon}"></i>${m.tier.name}</span></td>
       <td><span class="mem-group-tag${m.group.id === 'kides' ? ' kides' : ''}">${m.group.name}</span></td>
@@ -602,13 +676,19 @@ function memRenderTable() {
       <td class="num">${m.orders.toLocaleString('th-TH')}</td>
       <td class="num">${memMoney(m.aov)}</td>
       <td>${memDateText(m.last)}</td>
-      <td>${memEsc(m.lastChannel || '-')}</td>
       <td>${memSegPill(m.seg1)}</td><td>${memSegPill(m.seg2)}</td>
-      <td>${memEsc(m.topChannel)}</td>
+      <td>${m.refill.length ? `<div class="mem-refill">${m.refill.map(p => `<span>${memEsc(p)}</span>`).join('')}</div>` : '<span style="color:#cbd5e1;">-</span>'}</td>
+      <td>${memEsc(m.lastChannel || '-')}</td>
+      <td>${memEsc(m.lastAdmin || '-')}</td>
       <td class="mem-next">${m.next ? 'อีก ' + memMoney(m.toNext) + ' → ' + m.next.name : 'ระดับสูงสุด'}</td>
+      ${canAssign ? `<td class="mem-owner">${memOwnerHtml(m)}</td>` : ''}
+      <td onclick="event.stopPropagation()">${memStatusSelect(m.id)}</td>
       <td class="mem-note-cell" onclick="event.stopPropagation()">${memNoteInput(m.id, 'mem-note-input')}</td>
       <td class="mem-contact">${memContactText(m.id)}</td>
-    </tr>`).join('') : `<tr><td colspan="${showYtdTier ? 16 : 14}"><div class="mem-empty">ไม่พบสมาชิกตามที่ค้นหา</div></td></tr>`;
+    </tr>`).join('') : `<tr><td colspan="${cols}"><div class="mem-empty">ไม่พบสมาชิกตามที่ค้นหา</div></td></tr>`;
+  memRenderBulk(list);
+  const pageCheck = document.getElementById('mem-check-page');
+  if (pageCheck) pageCheck.checked = pageRows.length > 0 && pageRows.every(m => memState.selected.has(m.id));
   const countEl = document.getElementById('mem-count');
   if (countEl) countEl.textContent = list.length.toLocaleString('th-TH') + ' คน';
   const pager = document.getElementById('mem-pager');
@@ -627,17 +707,23 @@ function memToggleNextSort() {
   renderMembership();
 }
 
-// ===== โน้ตของ Member (api/notes - เก็บในระบบ) =====
-// "ติดต่อโดย" = ชื่อคนที่บันทึกโน้ตล่าสุด (เซิร์ฟเวอร์ใส่จากบัญชีที่ login ไม่ได้มาจากเบราว์เซอร์)
+// ===== โน้ต / สถานะ / ผู้ดูแล ของ Member (api/notes - เก็บในระบบ) =====
+// "ติดต่อล่าสุด" = ชื่อคนที่บันทึกโน้ต/สถานะล่าสุด (เซิร์ฟเวอร์ใส่จากบัญชีที่ login ไม่ได้มาจากเบราว์เซอร์)
 let memNotesLoading = false;
+const memGetJson = (url) => fetch(url, { credentials: 'same-origin' }).then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)));
 function memLoadNotes() {
   if (memState.notes || memNotesLoading) return;
   memNotesLoading = true;
-  fetch('/api/notes', { credentials: 'same-origin' })
-    .then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)))
-    .then(notes => { memState.notes = notes || {}; renderMembership(); })
-    .catch(err => { console.error('[Membership] โหลดโน้ตไม่สำเร็จ', err); memState.notes = {}; renderMembership(); })
-    .finally(() => { memNotesLoading = false; });
+  Promise.all([
+    memGetJson('/api/notes').catch(err => { console.error('[Membership] โหลดโน้ตไม่สำเร็จ', err); return {}; }),
+    memGetJson('/api/notes/status-options').catch(() => []),
+    memGetJson('/api/notes?resource=assign').then(d => d.assignments || {}).catch(() => ({}))
+  ]).then(([notes, options, assignments]) => {
+    memState.notes = notes || {};
+    memState.statusOptions = Array.isArray(options) ? options : [];
+    memState.assignments = assignments;
+    renderMembership();
+  }).finally(() => { memNotesLoading = false; });
 }
 const memNoteOf = (id) => (memState.notes && memState.notes[id]) || null;
 
@@ -678,28 +764,35 @@ function memNoteInput(id, cls) {
     onchange="memSaveNote(this.dataset.id, this.value, this)">`;
 }
 
-function memSaveNote(id, text, input) {
+// statuses: undefined = คงสถานะเดิม / text: undefined = คงโน้ตเดิม - บันทึกแล้วส่งแถวของ Member คนนี้ไปที่แท็บ Membership ของชีตด้วย
+function memSaveNote(id, text, input, statuses) {
   const base = memCache.base;
   const c = base && base.byId.get(id);
   if (!c) return;
   const prev = memNoteOf(id);
   if (input) input.disabled = true;
   const toast = memToast;
+  const what = text === undefined ? 'สถานะ' : 'โน้ต';
   fetch('/api/notes', {
     method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       customerKey: id, customerName: c.name,
-      note: String(text || '').trim(), statuses: prev ? prev.statuses : ''
+      note: text === undefined ? (prev ? prev.note : '') : String(text || '').trim(),
+      statuses: statuses === undefined ? (prev ? prev.statuses : '') : statuses,
+      sheetRow: memSheetRowOf(id)
     })
   }).then(res => res.json().catch(() => ({})).then(data => {
     if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
     return data;
   })).then(saved => {
+    const sheet = saved.sheet || {};
+    delete saved.sheet;
     memState.notes = Object.assign({}, memState.notes, { [id]: saved });
-    toast('บันทึกโน้ตแล้ว', 'success');
+    if (sheet.status === 'error') toast('บันทึก' + what + 'แล้ว แต่อัปเดตชีต Membership ไม่ได้: ' + sheet.error, 'error');
+    else toast('บันทึก' + what + 'แล้ว' + (sheet.status === 'ok' ? ' (อัปเดตชีต Membership แล้ว)' : ''), 'success');
     renderMembership();
   }).catch(err => {
-    toast('บันทึกโน้ตไม่สำเร็จ: ' + err.message, 'error');
+    toast('บันทึก' + what + 'ไม่สำเร็จ: ' + err.message, 'error');
     if (input) input.disabled = false;
   });
 }
@@ -721,6 +814,7 @@ function memSetSegment(key, v) { memState[key] = v; memState.page = 1; memRender
 function memSetYear(y) { memState.year = Number(y); memState.page = 1; renderMembership(); }
 function memSetSearch(v) { memState.search = v; memState.page = 1; memRenderTable(); }
 function memSetSort(v) { memState.sort = v; memState.page = 1; memRenderTable(); }
+function memSetOwner(v) { memState.owner = v; memState.page = 1; memRenderTable(); }
 function memSetPage(p) { memState.page = p; memRenderTable(); }
 
 // ===== รายละเอียดลูกค้ารายบุคคล (แบบหน้า Customer Profile ของ InsightHub) =====
@@ -803,7 +897,7 @@ function memRenderProfile(container, c, full) {
   const favorite = det.topProducts[0] ? det.topProducts[0].name : '-';
   const nextPast = det.next && latestTime !== null && memToTime(det.next) < latestTime;
   const note = memNoteOf(c.id);
-  const crumbHome = memStandalone() ? 'href="/dashboard.html"' : 'onclick="switchTab(\'overview\')"';
+  const refillText = (memSegmentsOf(c, full.latest).refill || []).join(', ');
 
   const kpi = (label, value, icon, color, bg, sub) => `
     <div class="mem-pf-kpi"><div><span class="lbl">${label}</span><span class="val">${value}</span>${sub ? `<span class="sub">${sub}</span>` : ''}</div>
@@ -835,7 +929,7 @@ function memRenderProfile(container, c, full) {
   container.innerHTML = `
     <div class="mem-pf-top">
       <button type="button" class="mem-pf-back" onclick="memCloseCustomer()"><i class="fas fa-arrow-left"></i> ย้อนกลับไปหน้ารายชื่อสมาชิก</button>
-      <div class="mem-crumb" style="margin:0;"><a ${crumbHome}>CRM Dashboard</a> / <a onclick="memCloseCustomer()">Membership</a> / <b>${memEsc(c.name)}</b></div>
+      <div class="mem-crumb" style="margin:0;">${memCrumbHome()}<a onclick="memCloseCustomer()">Membership</a> / <b>${memEsc(c.name)}</b></div>
     </div>
 
     <div class="mem-pf-head" style="${memTierVars(tier)}">
@@ -855,7 +949,7 @@ function memRenderProfile(container, c, full) {
 
     <div class="mem-panel mem-pf-note">
       <div class="mem-panel-title">โน้ต</div>
-      <p class="mem-panel-sub">${note && note.updatedBy ? `ติดต่อโดย <b>${memEsc(note.updatedBy)}</b> · บันทึกล่าสุด ${memEsc(memNoteDateText(note.updatedAt))}` : 'ยังไม่มีโน้ต'}</p>
+      <p class="mem-panel-sub">${note && note.updatedBy ? `ติดต่อล่าสุด <b>${memEsc(note.updatedBy)}</b> · บันทึกล่าสุด ${memEsc(memNoteDateText(note.updatedAt))}` : 'ยังไม่มีโน้ต'}</p>
       <textarea id="mem-pf-note" maxlength="5000" placeholder="${memState.notes === null ? 'กำลังโหลด...' : 'พิมพ์บันทึกการติดต่อ Member...'}" ${memState.notes === null ? 'disabled' : ''}>${memEsc(note ? note.note : '')}</textarea>
       <div style="text-align:right; margin-top:10px;"><button type="button" class="mem-pf-save" onclick="memSaveProfileNote(this.dataset.id)" data-id="${memEsc(c.id)}" ${memState.notes === null ? 'disabled' : ''}><i class="fas fa-floppy-disk"></i> บันทึกโน้ต</button></div>
     </div>
@@ -889,6 +983,7 @@ function memRenderProfile(container, c, full) {
         ${row('fa-right-to-bracket', 'ช่องทางแรก', det.firstOrder ? det.firstOrder.channel : '')}
         ${row('fa-right-from-bracket', 'ช่องทางล่าสุด', det.lastOrder ? det.lastOrder.channel : '')}
         ${row('fa-user-tie', 'แอดมินล่าสุด', det.lastOrder ? det.lastOrder.admin : '')}
+        ${row('fa-hourglass-half', 'สินค้าใกล้หมด (ถึงรอบเติม)', refillText)}
         ${det.topProducts.length ? `<div class="mem-pf-prod-head">สินค้าที่ซื้อบ่อย (นับจากรายการในออเดอร์)</div>
           ${det.topProducts.map(p => `<div class="mem-pf-prod"><span title="${memEsc(p.name)}">${memEsc(p.name)}</span><div class="bar"><i style="width:${(p.count / det.topProducts[0].count) * 100}%"></i></div><b>${p.count.toLocaleString('th-TH')}</b></div>`).join('')}` : ''}
       </div>
@@ -925,16 +1020,164 @@ function getMembershipExportRows() {
     'ซื้อล่าสุด': memDateText(m.last),
     'Segment 1': m.seg1,
     'Segment 2': m.seg2,
+    'สินค้าใกล้หมด': m.refill.join(', '),
     'ช่องทางล่าสุด': m.lastChannel || '-',
-    'ช่องทางหลัก': m.topChannel,
+    'แอดมินล่าสุด': m.lastAdmin || '-',
+    'ผู้ดูแล': memAssignmentOf(m.id) ? memAssignmentOf(m.id).adminName : '',
     'ระดับถัดไป': m.next ? m.next.name : '-',
     'ยอดที่ต้องซื้อเพิ่ม': m.next ? Math.round(m.toNext * 100) / 100 : 0,
+    'สถานะ': memStatusOf(m.id),
     'โน้ต': memNoteOf(m.id) ? memNoteOf(m.id).note : '',
-    'ติดต่อโดย': memNoteOf(m.id) ? memNoteOf(m.id).updatedBy : ''
+    'ติดต่อล่าสุด': memNoteOf(m.id) ? memNoteOf(m.id).updatedBy : ''
   }, full.showYtdTier ? { 'Tier (YTD)': m.ytdTier.name } : {}));
 }
 
+// ===== ลิงก์กลับ Dashboard (เฉพาะ Role ที่มีหน้า Dashboard) =====
+function memCrumbHome() {
+  if (memStandalone() && !memCan('dashboard')) return '';
+  return `<a ${memStandalone() ? 'href="/dashboard.html"' : 'onclick="switchTab(\'overview\')"'}>CRM Dashboard</a> / `;
+}
+
+// ===== สถานะ (เลือกจากรายการที่ตั้งไว้ใน Settings) =====
+const memStatusOf = (id) => { const n = memNoteOf(id); return n && n.statuses ? String(n.statuses).split('|').filter(Boolean)[0] || '' : ''; };
+function memStatusSelect(id) {
+  const loading = memState.notes === null;
+  const cur = memStatusOf(id);
+  const options = (memState.statusOptions || []).slice();
+  if (cur && options.indexOf(cur) === -1) options.unshift(cur); // สถานะที่ถูกลบออกจากรายการแล้ว ยังแสดงค่าเดิม
+  return `<select class="mem-status-select${cur ? ' set' : ''}" data-id="${memEsc(id)}" ${loading ? 'disabled' : ''} aria-label="สถานะของ Member"
+    onclick="event.stopPropagation()" onkeydown="event.stopPropagation()" onchange="memSaveNote(this.dataset.id, undefined, this, this.value)">
+    <option value="">${loading ? 'กำลังโหลด...' : '- เลือกสถานะ -'}</option>
+    ${options.map(o => `<option value="${memEsc(o)}"${o === cur ? ' selected' : ''}>${memEsc(o)}</option>`).join('')}</select>`;
+}
+
+// ===== ผู้ดูแล (Assign) =====
+const memAssignmentOf = (id) => (memState.assignments && memState.assignments[id]) || null;
+// ผู้ดูแลจริง = แอดมินที่มอบหมายไว้ ถ้าไม่มี = แอดมินของออเดอร์ล่าสุด
+const memOwnerOf = (m) => { const a = memAssignmentOf(m.id); return a ? a.adminName : (m.lastAdmin || ''); };
+function memOwnerHtml(m) {
+  const a = memAssignmentOf(m.id);
+  if (!a) return `${memEsc(m.lastAdmin || '-')}<small>ตามออเดอร์</small>`;
+  return `<span class="moved" title="มอบหมายโดย ${memEsc(a.assignedBy)} ${memEsc(memNoteDateText(a.assignedAt))}">${memEsc(a.adminName)}</span><small>มอบหมายแล้ว</small>`;
+}
+// รายชื่อแอดมินที่เลือกได้: รายชื่อ Admin ใน Settings + แอดมินที่พบในข้อมูล + ที่เคยมอบหมายไว้
+function memAdminNames() {
+  const names = new Set();
+  const cfg = window.AppData && window.AppData.config && window.AppData.config.Admin;
+  (Array.isArray(cfg) ? cfg : []).forEach(a => { if (a && a.name) names.add(String(a.name).trim()); });
+  const base = memCache.base;
+  if (base) base.customers.forEach(c => { if (c.lastAdmin) names.add(c.lastAdmin); });
+  Object.values(memState.assignments || {}).forEach(a => { if (a.adminName) names.add(a.adminName); });
+  names.delete(''); names.delete('Unknown');
+  return Array.from(names).sort((a, b) => a.localeCompare(b, 'th'));
+}
+function memOwnerSelect() {
+  const opt = (v, label) => `<option value="${memEsc(v)}"${memState.owner === v ? ' selected' : ''}>${memEsc(label)}</option>`;
+  return `<select class="mem-select" onchange="memSetOwner(this.value)" aria-label="กรองผู้ดูแล">
+    ${opt('all', 'ผู้ดูแล: ทั้งหมด')}${opt('__assigned', 'ผู้ดูแล: มอบหมายแล้ว')}${opt('__none', 'ผู้ดูแล: ตามออเดอร์')}
+    ${memAdminNames().map(n => opt(n, 'ผู้ดูแล: ' + n)).join('')}</select>`;
+}
+function memToggleSelect(id, on) {
+  if (on) memState.selected.add(id); else memState.selected.delete(id);
+  memRenderTable();
+}
+function memTogglePage(on) {
+  const list = memFilteredMembers();
+  const start = (memState.page - 1) * MEMBERSHIP_PAGE_SIZE;
+  list.slice(start, start + MEMBERSHIP_PAGE_SIZE).forEach(m => { if (on) memState.selected.add(m.id); else memState.selected.delete(m.id); });
+  memRenderTable();
+}
+function memSelectAllFiltered() { memFilteredMembers().forEach(m => memState.selected.add(m.id)); memRenderTable(); }
+function memClearSelection() { memState.selected.clear(); memRenderTable(); }
+// แถบมอบหมายทีละหลายคน (แสดงเมื่อติ๊กเลือกลูกค้าแล้ว)
+function memRenderBulk(list) {
+  const box = document.getElementById('mem-bulk');
+  if (!box) return;
+  const n = memState.selected.size;
+  if (!memCanAssign() || !n) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="mem-bulk"><span>เลือกไว้ <b>${n.toLocaleString('th-TH')}</b> คน</span>
+    ${list.length > n ? `<button type="button" class="mem-btn light" onclick="memSelectAllFiltered()">เลือกทั้งหมดตามตัวกรอง (${list.length.toLocaleString('th-TH')} คน)</button>` : ''}
+    <span>ย้ายให้</span>
+    <select class="mem-select" id="mem-assign-to" aria-label="แอดมินที่จะดูแล"><option value="">- เลือกแอดมิน -</option>${memAdminNames().map(a => `<option value="${memEsc(a)}">${memEsc(a)}</option>`).join('')}</select>
+    <button type="button" class="mem-btn" onclick="memAssignSelected(document.getElementById('mem-assign-to').value)">มอบหมาย</button>
+    <button type="button" class="mem-btn light" onclick="memAssignSelected('')" title="ยกเลิกการมอบหมาย - กลับไปให้แอดมินตามออเดอร์ดูแล">คืนให้แอดมินตามออเดอร์</button>
+    <button type="button" class="mem-btn light" onclick="memClearSelection()">ล้างที่เลือก</button></div>`;
+}
+function memAssignSelected(adminName) {
+  const keys = Array.from(memState.selected);
+  if (!keys.length) return;
+  if (adminName === undefined || adminName === null) return;
+  if (adminName === '' && !keys.some(k => memAssignmentOf(k))) { memToast('ลูกค้าที่เลือกยังไม่ได้มอบหมายให้ใคร', 'error'); return; }
+  if (adminName !== '' && !String(adminName).trim()) { memToast('กรุณาเลือกแอดมิน', 'error'); return; }
+  const msg = adminName ? `ย้ายลูกค้า ${keys.length.toLocaleString('th-TH')} คน ให้ ${adminName} ดูแล?\n${adminName} จะเห็นลูกค้าและประวัติทั้งหมด แอดมินเดิมจะไม่เห็นลูกค้าเหล่านี้แล้ว`
+    : `คืนลูกค้า ${keys.length.toLocaleString('th-TH')} คน ให้แอดมินตามออเดอร์ดูแล?`;
+  if (!window.confirm(msg)) return;
+  fetch('/api/notes?resource=assign', {
+    method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ keys, adminName })
+  }).then(res => res.json().catch(() => ({})).then(data => {
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+    return data;
+  })).then(data => {
+    memState.assignments = data.assignments || {};
+    memState.selected.clear();
+    memToast(adminName ? `มอบหมาย ${data.count.toLocaleString('th-TH')} คน ให้ ${adminName} แล้ว` : `คืนลูกค้า ${data.count.toLocaleString('th-TH')} คน แล้ว`, 'success');
+    renderMembership();
+  }).catch(err => memToast('มอบหมายไม่สำเร็จ: ' + err.message, 'error'));
+}
+
+// ===== แท็บ Membership ของชีต CRM (lib/membershipSheet.js) =====
+// แถวของ Member หนึ่งคน (Tier/ยอดคิดจาก Rolling 12 เดือนเสมอ) - โน้ต/สถานะ/ผู้ดูแล เซิร์ฟเวอร์ใส่เองจากที่บันทึกไว้
+function memSheetRow(m) {
+  return {
+    customerKey: m.id, member: m.name, phone: m.phone, tier: m.tier.name, group: m.group.name, spend: m.tierSpend,
+    next: m.next ? 'อีก ' + Math.round(m.toNext).toLocaleString('th-TH') + ' บาท → ' + m.next.name : 'ระดับสูงสุด',
+    seg1: m.seg1, seg2: m.seg2, refill: m.refill.join(', '), lastChannel: m.lastChannel === '-' ? '' : m.lastChannel, lastAdmin: m.lastAdmin
+  };
+}
+function memSheetRowOf(id) {
+  const data = buildMembershipData();
+  const m = data.members.find(x => x.id === id);
+  return m ? memSheetRow(m) : null;
+}
+// สมาชิกทั้งหมดของ Rolling 12 เดือน เรียงตามลำดับความสำคัญ (ไม่ขึ้นกับตัวกรองที่เลือกอยู่)
+function memRollingPriorityList() {
+  const prev = memState.period;
+  memState.period = 'rolling';
+  const members = buildMembershipData().members.slice().sort(memPriorityCompare);
+  memState.period = prev;
+  return members;
+}
+const MEMBERSHIP_SHEET_CHUNK = 3000;
+async function memSyncSheet() {
+  const btn = document.getElementById('mem-sheet-btn');
+  const rows = memRollingPriorityList().map(memSheetRow);
+  if (!rows.length) { memToast('ยังไม่มีสมาชิก', 'error'); return; }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> กำลังอัปเดตชีต...'; }
+  try {
+    for (let i = 0; i < rows.length; i += MEMBERSHIP_SHEET_CHUNK) {
+      const res = await fetch('/api/notes?resource=sheet', {
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mode: i === 0 ? 'replace' : 'append', rows: rows.slice(i, i + MEMBERSHIP_SHEET_CHUNK) })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+      const sheet = data.sheet || {};
+      if (sheet.status === 'none') throw new Error('ยังไม่ได้เชื่อมลิงก์ Google Sheet ของ CRM (Settings > Import Data)');
+      if (sheet.status !== 'ok') throw new Error(sheet.error || 'เขียนชีตไม่สำเร็จ');
+    }
+    memToast('อัปเดตแท็บ Membership ในชีตแล้ว (' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
+  } catch (err) {
+    memToast('อัปเดตชีต Membership ไม่สำเร็จ: ' + err.message, 'error');
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership'; }
+  }
+}
+
 window.renderMembership = renderMembership;
+window.memSetOwner = memSetOwner; window.memToggleSelect = memToggleSelect; window.memTogglePage = memTogglePage;
+window.memSelectAllFiltered = memSelectAllFiltered; window.memClearSelection = memClearSelection; window.memAssignSelected = memAssignSelected;
+window.memSyncSheet = memSyncSheet;
 window.getMembershipExportRows = getMembershipExportRows;
 window.memToggleNextSort = memToggleNextSort; window.memSaveNote = memSaveNote; window.memSaveProfileNote = memSaveProfileNote;
 window.memOpenCustomer = memOpenCustomer; window.memCloseCustomer = memCloseCustomer; window.memToggleHistory = memToggleHistory;

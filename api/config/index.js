@@ -11,13 +11,16 @@
 const orgConfigStore = require('../../lib/orgConfigStore');
 const datasetStore = require('../../lib/datasetStore');
 const sheetSource = require('../../lib/sheetSource');
+const assignStore = require('../../lib/assignStore');
+const customerKey = require('../../public/customer-key');
 const auditLog = require('../../lib/auditLog');
 const { DEFAULT_ORG_ID } = require('../../lib/orgStore');
 const { getAuthorizedUser } = require('../../lib/session');
 const { getClientIp } = require('../../lib/reqUtils');
 
 // GET  ?dataset=main|retention                    -> the committed version's manifest ({ version: null } when none) + linked
-// GET  ?dataset=..&version=..&chunk=N            -> that chunk's rows (a Sales Admin gets only rows of their adminName)
+// GET  ?dataset=..&version=..&chunk=N            -> that chunk's rows (a Sales Admin gets only rows of their adminName,
+//      less the customers moved to another admin, plus every row of the customers moved to them - lib/assignStore.js)
 // GET  ?action=sources                           -> linked Google Sheets (Super Admin / CEO)
 // POST ?dataset=..&action=sync                   -> re-read the linked sheet if due (any role - keeps the dashboard live)
 // POST ?dataset=..&action=link   { url }          -> Publish-to-web / Apps Script link: remember it and read it now (Super Admin / CEO)
@@ -36,7 +39,7 @@ function forbidden(req, res, sessionUser) {
 async function handleData(req, res, sessionUser) {
   const q = req.query || {};
   const dataset = q.dataset;
-  const canImport = datasetStore.IMPORT_ROLES.indexOf(sessionUser.role) !== -1;
+  const canImport = sessionUser.permissions.indexOf('import') !== -1;
 
   if (q.action === 'sources' && req.method === 'GET') {
     if (!canImport) return forbidden(req, res, sessionUser);
@@ -64,7 +67,11 @@ async function handleData(req, res, sessionUser) {
     let rows = chunk.rows;
     if (sessionUser.role === 'Sales Admin') {
       const own = (sessionUser.adminName || '').trim();
-      rows = own ? rows.filter((row, i) => chunk.admins[i] === own) : [];
+      const assignments = await assignStore.loadAssignments(sessionUser.orgId);
+      const anyAssigned = Object.keys(assignments).length > 0;
+      rows = !own ? [] : rows.filter((row, i) => (anyAssigned
+        ? assignStore.rowVisibleTo(own, chunk.admins[i], customerKey.customerKey(row), assignments)
+        : chunk.admins[i] === own));
     }
     return res.status(200).json({ rows });
   }

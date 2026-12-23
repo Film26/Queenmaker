@@ -159,6 +159,17 @@
 
     .membership-only .sidebar, .membership-only .sidebar-overlay, .membership-only .top-bar { display: none !important; }
     .membership-only .dashboard-content > *:not(#view-membership) { display: none !important; }
+    /* ชื่อผู้ใช้ที่ login อยู่ มุมขวาบน (ทุกหน้า) - หน้า Membership ไม่มี top-bar จึงมีแถบของตัวเอง (qmMemUserBar) */
+    .qm-user-badge { display: inline-flex; align-items: center; gap: 10px; font-family: 'Bai Jamjuree', sans-serif; }
+    .qm-user-avatar { width: 34px; height: 34px; border-radius: 50%; background: #1e293b; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: 0 0 auto; }
+    .qm-user-text { display: flex; flex-direction: column; line-height: 1.2; text-align: right; }
+    .qm-user-name { font-size: 13.5px; font-weight: 700; color: #1e293b; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .qm-user-role { font-size: 11.5px; color: #64748b; }
+    .qm-user-logout { border: 1px solid #e2e8f0; background: #fff; color: #475569; border-radius: 8px; padding: 6px 12px; font: 600 12.5px 'Bai Jamjuree', sans-serif; cursor: pointer; }
+    .qm-user-logout:hover { background: #f1f5f9; color: #1e293b; }
+    .qm-mem-userbar { display: none; }
+    .membership-only .qm-mem-userbar { display: flex; justify-content: flex-end; width: 100%; max-width: 1640px; margin: 0 auto; padding: 18px 40px 0; box-sizing: border-box; }
+    @media (max-width: 600px) { .membership-only .qm-mem-userbar { padding: 12px 14px 0; } .qm-user-text { display: none; } }
     .membership-only #view-membership { padding: 0 !important; max-width: 1640px; margin: 0 auto; }
 
     /* ป๊อปอัพนำเข้าข้อมูลตอนเข้าระบบ */
@@ -219,14 +230,15 @@
              unused for now in case this decision changes later. (Its Settings > InsightHub tab and
              api/insighthub/config.js were removed - Settings now has an Export Log tab instead.) -->
         <li class="nav-item"><a href="https://insinghub.vercel.app" target="_blank" rel="noopener noreferrer" class="nav-link" id="side-insight"><i class="fas fa-users"></i>INSIGHT HUB</a></li>
-        <li class="nav-item"><a href="#" class="nav-link"><i class="fas fa-chart-pie"></i>MUSIGHT HUB</a></li>
+        <li class="nav-item"><a href="#" class="nav-link" id="side-musight"><i class="fas fa-chart-pie"></i>MUSIGHT HUB</a></li>
         <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ ที่หน้า login ของตัวเอง (/membership-login - ต้อง login ใหม่ทุกครั้งที่กด
              สิทธิ์ตาม Role: Sales Admin เห็นเฉพาะรายชื่อ + โน้ต Role อื่นเห็นทั้งหน้า) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
              ให้เองหลังโหลดข้อมูลเสร็จ (ดู openRequestedView) ใช้ session/ข้อมูลชุดเดียวกับแท็บนี้ -->
+        <!-- ทุกเมนูแสดงตามสิทธิ์ของ Role (Settings > ผู้ใช้งาน > สิทธิ์ตาม Role, lib/permissions.js) ดู qmApplyPermissions -->
         <li class="nav-item"><a href="/membership-login" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-ai-analytics" onclick="event.preventDefault(); switchTab('ai-analytics')"><i class="fas fa-brain"></i>AI ANALYTICS</a></li>
         <!-- id="exportBtn" ต้องคงไว้เดิม - checkSessionOrRedirect() อ้างถึง id นี้ตรงๆ เพื่อโชว์/ซ่อนตามสิทธิ์
-             (เฉพาะ Super Admin/CEO ดู EXPORT_ROLES) ซ่อนไว้ก่อนด้วย display:none จนกว่าจะรู้ role ของผู้ใช้ -->
+             (ตามสิทธิ์ export ของ Role ดู qmApplyPermissions) ซ่อนไว้ก่อนด้วย display:none จนกว่าจะรู้ role ของผู้ใช้ -->
         <li class="nav-item"><a href="#" class="nav-link" id="exportBtn" onclick="event.preventDefault(); exportCurrentView();" style="display:none;"><i class="fas fa-file-export"></i>EXPORT DATA</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-kpisetting" onclick="event.preventDefault(); switchTab('kpisetting')"><i class="fas fa-chart-line"></i>KPI SETTING</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-settings" onclick="event.preventDefault(); switchTab('settings')"><i class="fas fa-cog"></i>SETTINGS<span id="side-settings-badge" title="มีการ Export ข้อมูลใหม่ที่ยังไม่ได้ดู (Settings > Export Log)" style="display:none; margin-left:8px; background:#f59e0b; color:#fff; font-size:10.5px; font-weight:700; line-height:1; border-radius:999px; padding:3px 7px;"></span></a></li>
@@ -250,7 +262,10 @@
          <!-- <img src="./369223.png" alt="QueenMaker" style="width: 42px; height: 42px; object-fit: contain; border-radius: 8px;" onerror="this.style.display='none'">
           <span style="font-family:'Chakra Petch', sans-serif; font-size: 26px; font-weight: 700; color: #1e293b; letter-spacing: 0.3px;">QueenMaker</span>
         </div> -->
+        </div>
+        <div style="grid-column: 3; justify-self: end;"><div class="qm-user-badge" id="qmUserBadge"></div></div>
       </header>
+      <div class="qm-mem-userbar" id="qmMemUserBar"></div>
       <div class="dashboard-content">
         
         <div class="tabs-container">
@@ -618,6 +633,8 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="admin-name.js?v=1"></script>
+  <script src="customer-key.js?v=1"></script>
+  <script src="permissions.js?v=1"></script>
   <script>
     // --- โครงสร้างตัวแปรหลักดั้งเดิม ---
     let rawData = [];
@@ -637,22 +654,16 @@
     // admin-only navigation based on role (Manager vs Super Admin).
     function checkSessionOrRedirect() {
       fetch('/api/auth/me', { credentials: 'same-origin' }).then(res => {
-        if (!res.ok) { window.location.href = '/'; return null; }
+        if (!res.ok) { window.location.href = window.QM_MEMBERSHIP_PAGE === true ? '/membership-login' : '/'; return null; }
         return res.json();
       }).then(data => {
         if (!data) return;
         window.currentUser = data.user;
-        const sideSettingsItem = document.getElementById('side-settings');
-        if (sideSettingsItem && ['Super Admin', 'CEO'].indexOf(data.user.role) === -1) {
-          sideSettingsItem.closest('.nav-item').style.display = 'none';
-        }
-        // Export Data เฉพาะ Super Admin/CEO (บังคับที่เซิร์ฟเวอร์ด้วย: api/audit/log.js) - ไม่มีเมนู Import ใน Sidebar
-        // Super Admin/CEO นำเข้าผ่านป๊อปอัพตอนเข้าระบบ (ดู loadSharedData)
-        // เมนู MEMBERSHIP แสดงเฉพาะRole ที่เปิดหน้านี้ได้ (lib/userStore.js membershipLevel)
-        const sideMembershipLink = document.getElementById('side-membership');
-        if (sideMembershipLink) sideMembershipLink.style.display = data.user.membershipAccess ? '' : 'none';
-        const exportBtn = document.getElementById('exportBtn');
-        if (exportBtn) exportBtn.style.display = EXPORT_ROLES.indexOf(data.user.role) !== -1 ? 'flex' : 'none';
+        // Role ที่ใช้ได้แค่ Membership ไม่มีหน้า Dashboard - เซิร์ฟเวอร์ส่งไป /membership ให้เองอยู่แล้ว (api/dashboard-guard.js)
+        // ตรงนี้กันกรณีสิทธิ์ถูกเปลี่ยนตอนแท็บเปิดค้างอยู่
+        if (data.user.membershipOnly && window.QM_MEMBERSHIP_PAGE !== true) { window.location.href = '/dashboard.html'; return; }
+        qmApplyPermissions(data.user);
+        qmRenderUserBadge(data.user);
         refreshExportBadge();
         if (!sharedDataRequested) { sharedDataRequested = true; loadSharedData(); }
       }).catch(() => { /* transient network error - don't force logout */ });
@@ -662,9 +673,68 @@
     // generated/downloaded; if that record can't be saved, nothing is downloaded. Super Admin sees
     // them in Settings > Export Log, and a badge on the SETTINGS menu counts exports by other people
     // since the log was last opened (last-seen timestamp is kept per browser in localStorage).
-    // Import และ Export เฉพาะ 2 Role นี้ (ตรงกับ IMPORT_ROLES ใน lib/datasetStore.js ที่เซิร์ฟเวอร์บังคับจริง)
-    const EXPORT_ROLES = ['Super Admin', 'CEO'];
-    const IMPORT_ROLES = EXPORT_ROLES;
+    // สิทธิ์ของผู้ใช้ = รายการฟังก์ชันของ Role (Settings > ผู้ใช้งาน > สิทธิ์ตาม Role) ที่เซิร์ฟเวอร์ส่งมากับ /api/auth/me และบังคับเองด้วย
+    // (lib/permissions.js) - ฝั่งนี้ใช้แค่ซ่อนเมนู/ปุ่มที่ใช้ไม่ได้
+    window.qmCan = function (feature) {
+      const u = window.currentUser;
+      return !!(u && Array.isArray(u.permissions) && u.permissions.indexOf(feature) !== -1);
+    };
+    // แท็บ/หน้า -> ฟังก์ชันที่ต้องมี (Settings: Super Admin ทุกแท็บ, Role ที่ Import ได้เห็นเฉพาะแท็บ Import Data)
+    const QM_TAB_FEATURE = { overview: 'dashboard', executive1: 'dashboard', executive2: 'dashboard', retention: 'dashboard', cohort: 'dashboard', insighthub: 'dashboard', 'ai-analytics': 'aiAnalytics', kpisetting: 'kpiSetting' };
+    function qmCanOpenTab(tabId) {
+      const u = window.currentUser;
+      if (!u) return true; // ยังไม่รู้สิทธิ์ - หน้าแรกแสดงไปก่อน แล้ว qmApplyPermissions ย้ายให้ถ้าเปิดไม่ได้
+      if (tabId === 'settings') return u.role === 'Super Admin' || window.qmCan('import');
+      if (tabId === 'membership') return window.QM_MEMBERSHIP_PAGE === true && !!u.membershipAccess;
+      const feature = QM_TAB_FEATURE[tabId];
+      return !feature || window.qmCan(feature);
+    }
+    function qmFirstOpenTab() {
+      return ['overview', 'ai-analytics', 'kpisetting', 'settings'].find(qmCanOpenTab) || null;
+    }
+    function qmApplyPermissions(user) {
+      const show = (id, on, display) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const item = el.closest('.nav-item') || el;
+        item.style.display = on ? '' : 'none';
+        if (display !== undefined) el.style.display = on ? display : 'none';
+      };
+      const dash = window.qmCan('dashboard');
+      show('side-crm', dash);
+      show('side-insight', dash);
+      show('side-musight', dash);
+      show('side-ai-analytics', window.qmCan('aiAnalytics'));
+      show('side-kpisetting', window.qmCan('kpiSetting'));
+      show('side-settings', qmCanOpenTab('settings'));
+      show('exportBtn', window.qmCan('export'), 'flex');
+      // เมนู MEMBERSHIP เปิดแท็บใหม่ที่ login ของตัวเอง (session แยกจากแท็บนี้ ดู lib/session.js)
+      show('side-membership', !!user.membershipAccess, '');
+      ['tab-overview', 'tab-executive1', 'tab-executive2', 'tab-retention', 'tab-cohort'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = dash ? '' : 'none';
+      });
+      if (window.QM_MEMBERSHIP_PAGE !== true && !qmCanOpenTab(window.currentTabId)) {
+        const first = qmFirstOpenTab();
+        if (first) switchTab(first);
+        else showOverviewNotice('บัญชีนี้ยังไม่ได้รับสิทธิ์ใช้งานหน้าใด กรุณาติดต่อ Super Admin');
+      }
+    }
+    function qmEscape(s) {
+      return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    // ชื่อ/Role ของคนที่ login อยู่ มุมขวาบน - หน้า Membership มีปุ่มออกจากระบบด้วย (ไม่มี Sidebar)
+    function qmRenderUserBadge(user) {
+      const name = user.name || user.username || '';
+      const initial = (name.trim()[0] || '?').toUpperCase();
+      const html = '<span class="qm-user-text"><span class="qm-user-name" title="' + qmEscape(user.username) + '">' + qmEscape(name) + '</span>' +
+        '<span class="qm-user-role">' + qmEscape(user.role) + (user.adminName ? ' · ' + qmEscape(user.adminName) : '') + '</span></span>' +
+        '<span class="qm-user-avatar">' + qmEscape(initial) + '</span>';
+      const badge = document.getElementById('qmUserBadge');
+      if (badge) badge.innerHTML = html;
+      const memBar = document.getElementById('qmMemUserBar');
+      if (memBar) memBar.innerHTML = '<div class="qm-user-badge">' + html + '<button type="button" class="qm-user-logout" onclick="doLogout()"><i class="fas fa-right-from-bracket"></i> ออกจากระบบ</button></div>';
+    }
     const EXPORT_SEEN_KEY = 'qm_exportlog_seen';
     const EXPORT_PAGE_LABELS = { overview: 'Overview', executive1: 'Executive', executive2: 'Migration', retention: 'Retention', cohort: 'Cohort Heatmap', 'ai-analytics': 'AI Analytics', membership: 'Membership' };
     window.qmExportUnseen = 0;
@@ -783,7 +853,7 @@
 
     async function exportCurrentView() {
       const user = window.currentUser;
-      if (!user || EXPORT_ROLES.indexOf(user.role) === -1) { alert('เฉพาะ Super Admin และ CEO เท่านั้นที่ Export ข้อมูลได้'); return; }
+      if (!user || !window.qmCan('export')) { alert('Role ของคุณยังไม่ได้รับสิทธิ์ Export ข้อมูล'); return; }
       const tab = window.currentTabId || 'overview';
       const pageLabel = EXPORT_PAGE_LABELS[tab];
       if (!pageLabel) { alert('หน้านี้ไม่มีข้อมูลให้ Export'); return; }
@@ -847,9 +917,13 @@
     }
     window.exportCurrentView = exportCurrentView;
 
+    // หน้า Membership ออกเฉพาะ session ของแท็บนั้น (แท็บ Dashboard ยัง login อยู่) แล้วกลับไปหน้า login ของ Membership -
+    // ยกเว้น Role ที่ใช้ได้แค่ Membership ซึ่งออกจากระบบทั้งหมด (api/auth/logout.js)
     function doLogout() {
+      const memPage = window.QM_MEMBERSHIP_PAGE === true;
+      const toLogin = memPage && !(window.currentUser && window.currentUser.membershipOnly) ? '/membership-login' : '/';
       fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).finally(() => {
-        window.location.href = '/';
+        window.location.href = toLogin;
       });
     }
 
@@ -1195,7 +1269,8 @@
     // "นำเข้าข้อมูล" เฉพาะตอนที่ยังไม่มีข้อมูลหลักในระบบ (นำเข้าครั้งเดียว ครั้งต่อไปเข้า Dashboard เลย นำเข้าใหม่ได้ที่
     // Settings > Import Data) ส่วน Manager/Sales Admin ไม่มีป๊อปอัพ ถ้ายังไม่มีข้อมูลเห็นข้อความรอแทน
     async function loadSharedData() {
-      const canImport = IMPORT_ROLES.indexOf(window.currentUser.role) !== -1;
+      // หน้า Membership ไม่มีป๊อปอัพนำเข้า (นำเข้าที่ Dashboard > Settings > Import Data)
+      const canImport = window.qmCan('import') && window.QM_MEMBERSHIP_PAGE !== true;
       showLoading(true);
       let main = null, loadError = null;
       try {
@@ -1459,6 +1534,8 @@
     function switchTab(tabId) {
       // หน้า Membership เปิดได้เฉพาะที่ /membership (ผ่านหน้า login ของตัวเอง) ไม่เปิดใน Dashboard ปกติ
       if (tabId === 'membership' && window.QM_MEMBERSHIP_PAGE !== true) tabId = 'overview';
+      // หน้าที่ Role นี้ไม่มีสิทธิ์ เปิดไม่ได้ (ปุ่มถูกซ่อนอยู่แล้ว - กันการเรียกตรงๆ)
+      if (!qmCanOpenTab(tabId)) { const first = qmFirstOpenTab(); if (!first || first === tabId) return; tabId = first; }
       const prevTabId = window.currentTabId;
       window.currentTabId = tabId;
       // แท็บ Retention/Cohort ใช้ Filter บนสุดเหมือนแท็บอื่น แต่ตัวเลือกใน dropdown (Year/Month/Channel/ฯลฯ) ต้องอ่านจาก
@@ -1710,28 +1787,9 @@
     // ทั้งที่จริงเป็นลูกค้าเก่าคนเดิมที่ซื้อซ้ำ) ตัดเหลือเฉพาะตัวเลขกันกรณีเบอร์เดียวกันพิมพ์ต่างรูปแบบ
     // (มี/ไม่มีขีด เว้นวรรค) ไม่งั้นจะถูกนับเป็นคนละคน
     // ==========================================
+    // กติกาอยู่ใน public/customer-key.js ซึ่งเซิร์ฟเวอร์ใช้ร่วมกัน (ลูกค้าที่ถูกมอบหมายให้แอดมิน - api/config/index.js) ผลจึงตรงกัน
     function getCustomerUniqueId(row) {
-      const phone = getRowValue(row, ['Phone', 'phone', 'เบอร์โทร', 'เบอร์']);
-      const phoneDigits = phone ? phone.toString().replace(/\D/g, '') : '';
-      const isPlaceholderPhone = !phoneDigits || phoneDigits.length < 9 || /^0+$/.test(phoneDigits) || phone.toString().trim().toLowerCase() === 'xxxxxxx';
-      if (!isPlaceholderPhone) {
-        // ตัดรหัสประเทศ 66 และเลข 0 นำหน้า เพื่อให้เบอร์เดียวกันที่พิมพ์ต่างรูปแบบ (0899866746 / 899866746 ที่ชีตตัดเลข 0 ทิ้ง / +66 89 986 6746)
-        // ถูกนับเป็นลูกค้าคนเดียวกัน
-        let national = phoneDigits;
-        if (national.length >= 11 && national.indexOf('66') === 0) national = national.slice(2);
-        return national.replace(/^0+/, '');
-      }
-      const addr = getRowValue(row, ['ที่อยู่ (ลูกค้า)', 'ที่อยู่', 'Address', 'address']);
-      if (addr) {
-        return addr.toString().toLowerCase().replace(/[\s\r\n\t\-,\.\/\\_]+/g, '');
-      }
-      const custId = getRowValue(row, ['Customer ID', 'รหัสลูกค้า']);
-      if (custId) return custId.toString().trim();
-
-      const name = getRowValue(row, ['CustomerName', 'ชื่อลูกค้า', 'ชื่อ']);
-      if (name) return name.toString().toLowerCase().trim();
-
-      return '';
+      return QMCustomerKey.customerKey(row, getRowValue);
     }
 
     function parseDate(dateStr) {
@@ -3445,12 +3503,12 @@
   <script src="Migration.js?v=17"></script>
   <script src="ai-analytics.js?v=3"></script>
   <script src="insighthub-api.js?v=1"></script>
-  <script src="insighthub.js?v=18"></script>
+  <script src="insighthub.js?v=19"></script>
   <script src="retention.js?v=4"></script>
   <script src="kpisetting.js?v=4"></script>
-  <script src="membership.js?v=14"></script>
+  <script src="membership.js?v=15"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=13"></script>
+  <script src="settings.js?v=14"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>
