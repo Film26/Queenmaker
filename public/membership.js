@@ -12,7 +12,7 @@
 //   Diamond (ไม่มีระดับถัดไป) อยู่ท้าย
 // - ผู้ดูแล (Assign): Role ที่มีสิทธิ์ assign ย้ายลูกค้าไปให้แอดมินอีกคนดูแลได้ (ทีละคนหรือหลายคน) - ย้ายจริง: แอดมินใหม่เห็นลูกค้า
 //   และประวัติทั้งหมด แอดมินเดิมไม่เห็นแล้ว (กรองที่เซิร์ฟเวอร์ lib/assignStore.js)
-// - Note/สถานะที่บันทึก เข้าแท็บ "Membership12M" ของชีต CRM ที่เชื่อมไว้ด้วย (lib/membershipSheet.js)
+// - Note/สถานะที่บันทึก เข้าชีต Google "Membership" ด้วย (lib/membershipSheet.js)
 
 // เรียงจากระดับสูงสุดลงมา (สีตามเกณฑ์ Customer Tier): color = สีแท่ง/กรอบ, fg = สีตัวอักษร, soft/band = พื้นอ่อน
 const MEMBERSHIP_TIERS = [
@@ -432,9 +432,11 @@ function memInjectStyles() {
 // --tier = สีแท่ง/กรอบ, --tier-fg = สีตัวอักษร/ไอคอน (Member สีอ่อนมาก จึงใช้ตัวอักษรเข้มกว่าแยกต่างหาก)
 const memTierVars = (t) => `--tier:${t.color}; --tier-soft:${t.soft}; --tier-fg:${t.fg}; --tier-band:${t.band}; --tier-on:${t.onBar};`;
 
-// Super Admin/CEO/Manager เห็นทั้งหน้า - Sales Admin เห็นเฉพาะตารางรายชื่อสมาชิกและเพิ่ม Note ได้ (ไม่มีการ์ดสรุป/หน้ารายละเอียด)
-// ระดับสิทธิ์มาจากเซิร์ฟเวอร์ (lib/userStore.js membershipLevel ผ่าน /api/auth/me)
+// Super Admin/CEO/Manager เห็นทั้งหน้า - Sales Admin เห็นตารางรายชื่อสมาชิก เพิ่ม Note และกดดูรายละเอียดลูกค้ารายคนได้
+// (ไม่มีการ์ดสรุป) - ระดับสิทธิ์มาจากเซิร์ฟเวอร์ (lib/userStore.js membershipLevel ผ่าน /api/auth/me)
 function memFullAccess() { return !!window.currentUser && window.currentUser.membershipLevel === 'full'; }
+// ทุกคนที่เข้าหน้า MEMBERSHIP ได้ (ทั้ง full และ list) กดดูรายละเอียดลูกค้ารายคนได้
+function memCanOpenCustomer() { return !!window.currentUser && !!window.currentUser.membershipLevel; }
 
 function renderMembership() {
   const container = document.getElementById('view-membership');
@@ -449,7 +451,7 @@ function renderMembership() {
   const full = buildMembershipData();
   memLoadNotes();
   const fullAccess = memFullAccess();
-  if (memState.customer && fullAccess) {
+  if (memState.customer && memCanOpenCustomer()) {
     const cust = memCache.base.byId.get(memState.customer);
     if (cust) { memRenderProfile(container, cust, full); return; }
     memState.customer = null; // ลูกค้าไม่อยู่ในข้อมูลชุดใหม่แล้ว -> กลับหน้ารายชื่อ
@@ -554,7 +556,7 @@ function renderMembership() {
 
     <div class="mem-table-card">
       <div class="mem-toolbar">
-        <div class="mem-toolbar-left"><div class="mem-panel-title">รายชื่อสมาชิก</div><span id="mem-count" style="font-size:12px; color:#64748b; margin-left:12px;"></span>${fullAccess ? `<span style="font-size:11.5px; color:#94a3b8; margin-left:12px;"><i class="fas fa-hand-pointer"></i> คลิกที่รายชื่อเพื่อดูรายละเอียดลูกค้า</span>` : ''}</div>
+        <div class="mem-toolbar-left"><div class="mem-panel-title">รายชื่อสมาชิก</div><span id="mem-count" style="font-size:12px; color:#64748b; margin-left:12px;"></span>${memCanOpenCustomer() ? `<span style="font-size:11.5px; color:#94a3b8; margin-left:12px;"><i class="fas fa-hand-pointer"></i> คลิกที่รายชื่อเพื่อดูรายละเอียดลูกค้า</span>` : ''}</div>
         <div class="mem-toolbar-right">
           <div class="mem-search"><i class="fas fa-magnifying-glass"></i><input id="mem-search" type="search" placeholder="ค้นหาชื่อหรือเบอร์โทร" value="${memEsc(memState.search)}" oninput="memSetSearch(this.value)" aria-label="ค้นหาสมาชิก"></div>
           ${tierChips}
@@ -569,7 +571,7 @@ function renderMembership() {
             <option value="next"${memState.sort === 'next' ? ' selected' : ''}>เรียง: ระดับถัดไป (น้อยไปมาก)</option>
             <option value="next-desc"${memState.sort === 'next-desc' ? ' selected' : ''}>เรียง: ระดับถัดไป (มากไปน้อย)</option>
           </select>
-          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนลูกค้าทุกคน (เรียงตามลำดับความสำคัญ) พร้อมยอด 12 เดือน ยอด YTD สถานะ และ Note ลงแท็บ Membership12M ของชีต CRM ที่เชื่อมไว้"><i class="fas fa-table"></i> อัปเดตชีต Membership12M</button>` : ''}
+          ${fullAccess ? `<button type="button" class="mem-btn light mem-sheet-btn" id="mem-sheet-btn" onclick="memSyncSheet()" title="เขียนลูกค้าทุกคน (เรียงตามลำดับความสำคัญ) พร้อมยอด 12 เดือน สถานะ และ Note ลงชีต Google Membership"><i class="fas fa-table"></i> อัปเดตชีต Membership</button>` : ''}
         </div>
       </div>
       <div id="mem-bulk"></div>
@@ -665,7 +667,7 @@ function memRenderTable() {
   const canAssign = memCanAssign();
   const cols = 16 + (showYtdTier ? 2 : 0) + (canAssign ? 2 : 0);
   tbody.innerHTML = pageRows.length ? pageRows.map(m => `
-    <tr${memFullAccess() ? ` class="mem-row-link" data-id="${memEsc(m.id)}" tabindex="0" title="คลิกเพื่อดูรายละเอียดลูกค้า" onclick="memOpenCustomer(this.dataset.id)" onkeydown="if(event.key==='Enter'){memOpenCustomer(this.dataset.id)}"` : ''}>
+    <tr${memCanOpenCustomer() ? ` class="mem-row-link" data-id="${memEsc(m.id)}" tabindex="0" title="คลิกเพื่อดูรายละเอียดลูกค้า" onclick="memOpenCustomer(this.dataset.id)" onkeydown="if(event.key==='Enter'){memOpenCustomer(this.dataset.id)}"` : ''}>
       ${canAssign ? `<td onclick="event.stopPropagation()"><input type="checkbox" class="mem-check" data-id="${memEsc(m.id)}" ${memState.selected.has(m.id) ? 'checked' : ''} onclick="event.stopPropagation(); memToggleSelect(this.dataset.id, this.checked)" aria-label="เลือก ${memEsc(m.name)}"></td>` : ''}
       <td><div class="mem-cust"><div class="mem-avatar" style="${memTierVars(m.tier)}">${memEsc(m.name.trim().charAt(0) || '?')}</div><div><div class="mem-cust-name" title="${memEsc(m.name)}">${memEsc(m.name)}</div><div class="mem-cust-phone">${memEsc(memMaskPhone(m.phone))}</div></div></div></td>
       <td><span class="mem-tier-pill" style="${memTierVars(m.tier)}"><i class="fas ${m.tier.icon}"></i>${m.tier.name}</span></td>
@@ -788,8 +790,8 @@ function memSaveNote(id, text, input, statuses) {
     const sheet = saved.sheet || {};
     delete saved.sheet;
     memState.notes = Object.assign({}, memState.notes, { [id]: saved });
-    if (sheet.status === 'error') toast('บันทึก' + what + 'แล้ว แต่อัปเดตชีต Membership12M ไม่ได้: ' + sheet.error, 'error');
-    else toast('บันทึก' + what + 'แล้ว' + (sheet.status === 'ok' ? ' (อัปเดตชีต Membership12M แล้ว)' : ''), 'success');
+    if (sheet.status === 'error') toast('บันทึก' + what + 'แล้ว แต่อัปเดตชีต Membership ไม่ได้: ' + sheet.error, 'error');
+    else toast('บันทึก' + what + 'แล้ว' + (sheet.status === 'ok' ? ' (อัปเดตชีต Membership แล้ว)' : ''), 'success');
     renderMembership();
   }).catch(err => {
     toast('บันทึก' + what + 'ไม่สำเร็จ: ' + err.message, 'error');
@@ -823,7 +825,7 @@ function memSetPage(p) { memState.page = p; memRenderTable(); }
 const MEMBERSHIP_HISTORY_SIZE = 15;
 
 function memOpenCustomer(id) {
-  if (!id || !memFullAccess()) return;
+  if (!id || !memCanOpenCustomer()) return;
   memState.listScroll = window.scrollY || 0;
   memState.customer = id; memState.historyAll = false;
   renderMembership();
@@ -1126,9 +1128,9 @@ function memAssignSelected(adminName) {
   }).catch(err => memToast('มอบหมายไม่สำเร็จ: ' + err.message, 'error'));
 }
 
-// ===== แท็บ Membership12M ของชีต CRM (lib/membershipSheet.js) =====
-// ลูกค้าทุกคนในข้อมูล (ไม่ขึ้นกับช่วง/ตัวกรองที่เลือกอยู่): ยอด/ออเดอร์/ยอดต่อบิล/Tier ของ Rolling 12 เดือน, ยอดและ Tier ของ YTD
-// ปีล่าสุดในข้อมูล - สถานะ/Note/ติดต่อล่าสุด/ผู้ดูแล เซิร์ฟเวอร์ใส่เองจากที่บันทึกไว้
+// ===== ชีต Google "Membership" (lib/membershipSheet.js) =====
+// ลูกค้าทุกคนในข้อมูล (ไม่ขึ้นกับช่วง/ตัวกรองที่เลือกอยู่): ยอด/ออเดอร์/ยอดต่อบิล/Tier ของ Rolling 12 เดือน
+// - สถานะ/Note/ติดต่อล่าสุด เซิร์ฟเวอร์ใส่เองจากที่บันทึกไว้
 function memSheetContext() {
   buildMembershipData();
   const base = memCache.base;
@@ -1184,11 +1186,11 @@ async function memSyncSheet() {
       if (sheet.status === 'none') throw new Error('ยังไม่ได้เชื่อมลิงก์ Google Sheet ของ CRM (Settings > Import Data)');
       if (sheet.status !== 'ok') throw new Error(sheet.error || 'เขียนชีตไม่สำเร็จ');
     }
-    memToast('อัปเดตแท็บ Membership12M ในชีตแล้ว (ลูกค้า ' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
+    memToast('อัปเดตชีต Membership แล้ว (ลูกค้า ' + rows.length.toLocaleString('th-TH') + ' คน)', 'success');
   } catch (err) {
-    memToast('อัปเดตชีต Membership12M ไม่สำเร็จ: ' + err.message, 'error');
+    memToast('อัปเดตชีต Membership ไม่สำเร็จ: ' + err.message, 'error');
   } finally {
-    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership12M'; }
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-table"></i> อัปเดตชีต Membership'; }
   }
 }
 

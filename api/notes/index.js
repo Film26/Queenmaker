@@ -3,13 +3,13 @@
 //   GET  -> every note of the org, keyed by customer key (any logged-in user)
 //   PUT { customerKey, customerName, note, statuses, sheetRow? }
 //        -> save one customer's note (needs MEMBERSHIP access) -> the saved note + { sheet } = how the
-//           Membership tab of the CRM sheet took it (sheetRow = that member's row, lib/membershipSheet.js)
+//           Membership Google Sheet took it (sheetRow = that member's row, lib/membershipSheet.js)
 // ?resource=assign (who looks after a customer, lib/assignStore.js)
 //   GET  -> { assignments } (MEMBERSHIP access)
 //   PUT { keys: [customerKey], adminName } -> move those customers to adminName ('' = back to the admin of
 //        their orders) - needs the 'assign' permission (lib/permissions.js)
 // ?resource=sheet
-//   POST { mode: 'replace'|'append', rows } -> rewrite the Membership12M tab of the CRM sheet in chunks
+//   POST { mode: 'replace'|'append', rows } -> rewrite the Membership Google Sheet in chunks
 //        (full MEMBERSHIP access only)
 // Kept in this one file so the project stays under the Vercel Hobby plan's serverless function limit.
 // updatedBy / assignedBy are always stamped from the session, never trusted from the request body.
@@ -47,8 +47,8 @@ async function handleSheet(req, res, sessionUser) {
   if (sessionUser.membershipLevel !== 'full') return forbidden(req, res, sessionUser);
   const { mode, rows } = req.body || {};
   if (mode !== 'replace' && mode !== 'append') return res.status(400).json({ error: 'Invalid mode' });
-  const [notes, assignments] = await Promise.all([notesStore.loadNotes(sessionUser.orgId), assignStore.loadAssignments(sessionUser.orgId)]);
-  const sheet = await membershipSheet.write(sessionUser.orgId, mode, rows, notes, assignments);
+  const notes = await notesStore.loadNotes(sessionUser.orgId);
+  const sheet = await membershipSheet.write(sessionUser.orgId, mode, rows, notes);
   if (mode === 'replace') await auditLog.append({ type: 'membership_sheet_updated', userId: sessionUser.id, username: sessionUser.username, ip: getClientIp(req) });
   return res.status(200).json({ sheet });
 }
@@ -88,7 +88,7 @@ module.exports = async function handler(req, res) {
     let sheet = { status: 'skipped' };
     if (row && typeof row === 'object' && String(row.customerKey || '') === saved.customerKey) {
       const notes = {}; notes[saved.customerKey] = saved;
-      sheet = await membershipSheet.write(sessionUser.orgId, 'upsert', [row], notes, await assignStore.loadAssignments(sessionUser.orgId));
+      sheet = await membershipSheet.write(sessionUser.orgId, 'upsert', [row], notes);
     }
     return res.status(200).json(Object.assign({}, saved, { sheet }));
   }

@@ -102,7 +102,13 @@
       email_not_verified: 'อีเมล Google นี้ยังไม่ได้ยืนยัน กรุณายืนยันอีเมลกับ Google ก่อน',
       not_configured: 'ยังไม่ได้ตั้งค่า Google Sign-in บนระบบนี้',
       access_request_pending: 'ส่งคำขอเข้าถึงระบบแล้ว กรุณารอผู้ดูแลระบบ (Super Admin) อนุมัติ',
-      no_membership_access: 'บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้า Membership กรุณาติดต่อ Super Admin'
+      no_membership_access: 'บัญชีนี้ยังไม่มีสิทธิ์เปิดหน้า Membership กรุณาติดต่อ Super Admin',
+      bad_state: 'หมดเวลาเข้าสู่ระบบด้วย Google หรือเปิดจากหน้าอื่น กรุณากด Sign in with Google ใหม่อีกครั้ง',
+      token_exchange_failed: 'Google ไม่ยืนยันการเข้าสู่ระบบ (ตั้งค่า Google Client ของระบบไม่ตรงกัน) กรุณาติดต่อผู้ดูแลระบบ',
+      no_id_token: 'Google ไม่ส่งข้อมูลบัญชีกลับมา กรุณาลองใหม่',
+      token_verify_failed: 'ตรวจสอบบัญชี Google ไม่ผ่าน กรุณาลองใหม่',
+      audience_mismatch: 'การตั้งค่า Google Client ของระบบไม่ตรงกัน กรุณาติดต่อผู้ดูแลระบบ',
+      unexpected_error: 'ระบบขัดข้องระหว่างเข้าสู่ระบบด้วย Google กรุณาลองใหม่อีกครั้ง'
     };
     // Reasons that mean "waiting for approval" rather than an actual failure - shown in a
     // neutral color instead of red so it doesn't read as an error to the person requesting access.
@@ -149,9 +155,29 @@
         if (googlePopup.closed) {
           clearInterval(googlePopupWatcher);
           googleLoginBtn.disabled = false; // user closed the popup without finishing - let them retry
+          // the popup may have logged in without being able to tell this tab (Google cut it off from here):
+          // the session cookie is set, so go in if the server now knows us
+          if (feedback.textContent) return; // the popup already reported back
+          const signedIn = (view) => fetch('/api/auth/me', { credentials: 'same-origin', headers: view === 'membership' ? { 'X-QM-View': 'membership' } : {} })
+            .then(res => res.ok ? res.json() : null).then(me => !!(me && me.user)).catch(() => false);
+          (FOR_MEMBERSHIP ? Promise.resolve(false) : signedIn('main')).then(main => main ? '/dashboard.html'
+            : signedIn('membership').then(mem => mem ? '/membership' : '')).then(to => {
+            if (!to) return;
+            feedback.textContent = 'Login สำเร็จ! กำลังเข้าสู่ระบบ...'; feedback.style.color = '#198754';
+            goAfterLogin({ redirect: to });
+          });
         }
       }, 500);
     });
+
+    // the Google sign-in came back to this page itself (popup blocked / cut off) with why it failed
+    (function () {
+      const reason = new URLSearchParams(window.location.search).get('google_error');
+      if (!reason) return;
+      feedback.textContent = GOOGLE_ERROR_MESSAGES[reason] || 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองใหม่';
+      feedback.style.color = GOOGLE_PENDING_REASONS.includes(reason) ? '#b8860b' : '#dc3545';
+      history.replaceState(null, '', window.location.pathname);
+    })();
 
     // Password visibility toggle
     togglePassword.addEventListener('click', () => {

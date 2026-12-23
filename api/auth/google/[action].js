@@ -63,13 +63,23 @@ async function handleStart(req, res) {
 // `reason` is always one of the fixed strings passed by deny()/success below, never
 // user-controlled input, so it's safe to inline into the script without escaping.
 // extra: { token, view, redirect } of a successful login - posted only to this site's own login tab (same origin)
+// No window.opener (Google's pages can cut the popup off from the login tab, or the popup was blocked and this
+// is the login tab itself): this page goes on by itself - into the system (the session cookie is already set,
+// and the tab keeps its token) or back to the login page showing why (?google_error=).
 function popupResultPage(status, reason, extra) {
   const message = JSON.stringify(Object.assign({ source: 'queenmaker-google-auth', status, reason: reason || '' }, extra || {})).replace(/</g, '\\u003c');
   return `<!doctype html><html><body><script>
 (function () {
   var msg = ${message};
-  if (window.opener) { window.opener.postMessage(msg, window.location.origin); }
-  window.close();
+  if (window.opener && !window.opener.closed) {
+    try { window.opener.postMessage(msg, window.location.origin); window.close(); return; } catch (e) { /* go on below */ }
+  }
+  if (msg.status === 'success') {
+    try { if (msg.token) sessionStorage.setItem('qm_tab_session_' + (msg.view === 'membership' ? 'membership' : 'main'), msg.token); } catch (e) { /* cookie only */ }
+    window.location.replace(msg.redirect || '/dashboard.html');
+  } else {
+    window.location.replace('/?google_error=' + encodeURIComponent(msg.reason || 'unexpected_error'));
+  }
 })();
 </script></body></html>`;
 }
@@ -109,7 +119,10 @@ async function handleCallback(req, res) {
   // linking a Google Sheet (see handleSheetsStart) - including when the person cancels at Google
   if (state && String(state).startsWith('sheets.')) return handleSheetsCallback(req, res, { code, state: String(state), error, expectedState });
 
-  const deny = (reason) => res.status(200).send(popupResultPage('error', reason));
+  const deny = (reason) => {
+    console.warn('[google-callback] login denied:', reason);
+    return res.status(200).send(popupResultPage('error', reason));
+  };
 
   if (error) return deny('denied');
   if (!CLIENT_ID || !CLIENT_SECRET) return deny('not_configured');
@@ -170,7 +183,7 @@ async function handleCallback(req, res) {
     await auditLog.append(Object.assign({ type: 'login_success', userId: user.id, username: user.username, role: user.role, ip, via: 'google' }, session.view === 'membership' ? { page: 'membership' } : {}));
     return res.status(200).send(popupResultPage('success', '', { token: session.token, view: session.view, redirect: session.redirect }));
   } catch (e) {
-    console.error('[google-callback] Unexpected error:', e.message);
+    console.error('[google-callback] Unexpected error:', e && e.stack ? e.stack : e);
     return deny('unexpected_error');
   }
 }
