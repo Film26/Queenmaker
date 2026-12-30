@@ -9,9 +9,27 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bai+Jamjuree:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="styles.css?v=2">
   <script>
-    // /membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่ ผ่านหน้า login ของตัวเอง /membership-login) = แสดงหน้า Membership
+    // /membership (เปิดจากเมนู MEMBERSHIP เป็นแท็บใหม่ ด้วยบัญชีเดียวกับแท็บที่กด) = แสดงหน้า Membership
     // หน้าเดียว ไม่มีเมนู/แท็บ/Filter ของ Dashboard - QM_MEMBERSHIP_PAGE ใส่มาโดยเซิร์ฟเวอร์ (api/dashboard-guard.js) เฉพาะตอน
-    // ผู้ใช้มีสิทธิ์และเพิ่ง login ที่หน้า login ของ Membership เท่านั้น
+    // ผู้ใช้มีสิทธิ์เปิดหน้านี้
+    // เมนู MEMBERSHIP: เปิดแท็บใหม่ทันที (กันเบราว์เซอร์บล็อก popup) แล้วขอ session ของหน้า Membership ให้บัญชีของแท็บนี้
+    // (POST /api/auth/me) ส่งต่อให้แท็บใหม่ทาง #qm_t= แท็บใหม่จึงเป็นบัญชีเดียวกันแม้เบราว์เซอร์นี้มีหลายบัญชี
+    window.qmOpenMembership = function (event) {
+      if (event && (event.ctrlKey || event.metaKey || event.shiftKey || event.button === 1)) return true; // เปิดแบบปกติ
+      if (event) event.preventDefault();
+      const win = window.open('about:blank', '_blank');
+      fetch('/api/auth/me', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ open: 'membership' }) })
+        .then(res => res.json().catch(() => ({})).then(data => { if (!res.ok || !data.token) throw new Error(data.error || ('HTTP ' + res.status)); return data; }))
+        .then(data => {
+          const url = '/membership#qm_t=' + encodeURIComponent(data.token);
+          if (win && !win.closed) { win.opener = null; win.location.replace(url); } else window.open(url, '_blank');
+        })
+        .catch(err => {
+          if (win && !win.closed) win.close();
+          alert('เปิดหน้า Membership ไม่ได้: ' + err.message);
+        });
+      return false;
+    };
     if (window.QM_MEMBERSHIP_PAGE === true) document.documentElement.classList.add('membership-only');
   </script>
   <!-- แต่ละแท็บจำบัญชีที่ login ของตัวเอง (หลาย Role ใช้พร้อมกันในเบราว์เซอร์เดียวได้ ไม่ทับกัน) -->
@@ -233,11 +251,10 @@
              api/insighthub/config.js were removed - Settings now has an Export Log tab instead.) -->
         <li class="nav-item"><a href="https://insinghub.vercel.app" target="_blank" rel="noopener noreferrer" class="nav-link" id="side-insight"><i class="fas fa-users"></i>INSIGHT HUB</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-musight"><i class="fas fa-chart-pie"></i>MUSIGHT HUB</a></li>
-        <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ ที่หน้า login ของตัวเอง (/membership-login - ต้อง login ใหม่ทุกครั้งที่กด
-             สิทธิ์ตาม Role: Sales Admin เห็นเฉพาะรายชื่อ + โน้ต Role อื่นเห็นทั้งหน้า) login แล้วไปที่ /membership ซึ่งแสดงหน้า Membership
-             ให้เองหลังโหลดข้อมูลเสร็จ (ดู openRequestedView) ใช้ session/ข้อมูลชุดเดียวกับแท็บนี้ -->
+        <!-- MEMBERSHIP เปิดเป็นแท็บใหม่ของเบราว์เซอร์ที่ /membership ด้วยบัญชีเดียวกับแท็บนี้ทันที ไม่ต้อง login ซ้ำ (qmOpenMembership)
+             สิทธิ์ตามที่ติ๊กไว้ให้ผู้ใช้: Sales Admin เห็นรายชื่อ + Note Role อื่นเห็นทั้งหน้า -->
         <!-- ทุกเมนูแสดงตามสิทธิ์ของผู้ใช้ (ติ๊กที่ Settings > จัดการผู้ใช้งาน > เพิ่ม/แก้ไข, lib/permissions.js) ดู qmApplyPermissions -->
-        <li class="nav-item"><a href="/membership-login" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
+        <li class="nav-item"><a href="/membership" target="_blank" rel="noopener" class="nav-link" id="side-membership" style="display:none;" onclick="return qmOpenMembership(event)"><i class="fas fa-user-tag"></i>MEMBERSHIP</a></li>
         <li class="nav-item"><a href="#" class="nav-link" id="side-ai-analytics" onclick="event.preventDefault(); switchTab('ai-analytics')"><i class="fas fa-brain"></i>AI ANALYTICS</a></li>
         <!-- id="exportBtn" ต้องคงไว้เดิม - checkSessionOrRedirect() อ้างถึง id นี้ตรงๆ เพื่อโชว์/ซ่อนตามสิทธิ์
              (ตามสิทธิ์ export ของ Role ดู qmApplyPermissions) ซ่อนไว้ก่อนด้วย display:none จนกว่าจะรู้ role ของผู้ใช้ -->

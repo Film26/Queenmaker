@@ -5,12 +5,12 @@
 //
 // Also serves the MEMBERSHIP page and its own login page (vercel.json rewrites them here with ?page=,
 // instead of new function files - this project's Vercel plan caps a deployment at 12 functions):
-//   /membership-login -> public/index.html in "membership" mode: every click on the MEMBERSHIP menu (which
-//                        opens this page) asks for a login
+//   /membership-login -> public/index.html in "membership" mode (a login straight into Membership)
 //   /membership       -> public/dashboard.html showing only the Membership page - needs the MEMBERSHIP
-//                        tab's own session (lib/session.js, made by a login on /membership-login, or from the
-//                        normal login of a role that works only in Membership) and Membership access
-//                        (lib/permissions.js)
+//                        tab's own session (lib/session.js) and Membership access (lib/permissions.js). The
+//                        MEMBERSHIP menu makes that session for the dashboard tab's own user (POST /api/auth/me
+//                        { open: 'membership' }) and hands it to the new tab in its #qm_t= - no second login;
+//                        opened any other way (bookmark), the dashboard login of this browser is used.
 const fs = require('fs');
 const path = require('path');
 const { getAuthorizedUser, createMembershipSessionCookie, clearLegacyCookies } = require('../lib/session');
@@ -20,6 +20,14 @@ const { getClientIp } = require('../lib/reqUtils');
 // The MEMBERSHIP tab: every same-origin fetch says so (X-QM-View), so the server answers it with that
 // tab's own session (lib/session.js) and not with whoever is logged in to the main dashboard.
 const MEMBERSHIP_PAGE_SCRIPT = `window.QM_MEMBERSHIP_PAGE = true;
+  (function () {
+    // opened from the MEMBERSHIP menu: this tab's own session (public/tab-session.js) - taken out of the address
+    var m = /[#&]qm_t=([^&]+)/.exec(location.hash);
+    if (m) {
+      try { sessionStorage.setItem('qm_tab_session_membership', decodeURIComponent(m[1])); } catch (e) {}
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  })();
   (function () {
     var nativeFetch = window.fetch.bind(window);
     window.fetch = function (input, init) {
@@ -77,9 +85,10 @@ module.exports = async function handler(req, res) {
   if (page === 'membership') {
     let memUser = await getAuthorizedUser(req, 'membership');
     if (!memUser) {
-      // a role that works only in Membership keeps using its normal login (its Membership session is shorter)
+      // no Membership session yet: the dashboard login of this browser, when it may open Membership - no second
+      // login (a role that works only in Membership always comes this way)
       const mainUser = await getAuthorizedUser(req, 'main');
-      if (mainUser && mainUser.membershipOnly) {
+      if (mainUser && mainUser.membershipAccess) {
         memUser = mainUser;
         res.setHeader('Set-Cookie', createMembershipSessionCookie({ id: mainUser.id, username: mainUser.username, name: mainUser.name, role: mainUser.role }));
       }
