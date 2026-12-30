@@ -1355,32 +1355,21 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) liveSyncTick(); });
     }
 
-    // ลิงก์ชีตปกติ: พาทั้งแท็บไปเข้าสู่ระบบ Google ด้วยบัญชีที่เปิดชีตนั้นได้ (ไม่ใช้หน้าต่าง pop-up เพราะหน้า Google ตัดการเชื่อมกับ
-    // หน้าต่างที่เปิดมันทำให้ส่งผลกลับไม่ได้) เซิร์ฟเวอร์ตรวจว่าบัญชีนี้เปิดชีตได้ แล้วดึงชีตด้วยสิทธิ์อ่านอย่างเดียวของบัญชีนี้ต่อไป
-    // จากนั้นพากลับมาที่ dashboard.html?sheetLink=<nonce> ซึ่ง showSheetLinkResult แจ้งผล (ดู sheets-start ใน api/auth/google/[action].js)
-    const REGULAR_SHEET_LINK = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/(?!e\/)[\w-]+/;
-
-    // เชื่อมลิงก์ (Super Admin/CEO) - returnTo: 'popup' | 'settings' (กลับมาเปิดที่ไหนหลังเข้าสู่ระบบ Google)
-    // ลิงก์ที่ไม่ต้องเข้าสู่ระบบ: เซิร์ฟเวอร์จำลิงก์ อ่านชีตทันที แล้วโหลดข้อมูลชุดนั้นมาแสดง -> { total }
-    async function linkSheet(target, url, returnTo) {
+    // เชื่อมลิงก์ (Super Admin/CEO): เซิร์ฟเวอร์จำลิงก์ตามที่วางไว้ทันที ไม่ต้องเข้าสู่ระบบ Google แล้วอ่านชีตด้วยบัญชี Google ที่องค์กร
+    // เชื่อมไว้แล้ว (ถ้ามี) หรือแบบชีตที่แชร์ "Anyone with the link" - อ่านไม่ได้ก็ยังเชื่อมลิงก์ไว้ (แจ้ง syncError) -> { total, syncError }
+    async function linkSheet(target, url) {
       url = String(url || '').trim();
       showLoading(true);
       try {
-        if (REGULAR_SHEET_LINK.test(url)) {
-          const { nonce } = await dataApi({ dataset: target, action: 'prepare-link' }, { url, returnTo });
-          window.location.href = '/api/auth/google/sheets-start?nonce=' + encodeURIComponent(nonce);
-          return new Promise(() => {}); // หน้ากำลังเปลี่ยนไปหน้า Google
-        }
-        await dataApi({ dataset: target, action: 'link' }, { url });
+        const result = await dataApi({ dataset: target, action: 'link' }, { url });
         const rows = (await loadSharedDataset(target)) || [];
         showDataset(target, rows);
-        return { total: rows.length };
+        return { total: rows.length, syncError: result.syncError || '' };
       } catch (err) {
         console.error(err);
-        showLoading(false);
         throw new Error(err.status === 403 ? 'บัญชีนี้ไม่มีสิทธิ์นำเข้าข้อมูล (เฉพาะ Super Admin และ CEO)' : err.message);
       } finally {
-        if (!REGULAR_SHEET_LINK.test(url)) showLoading(false);
+        showLoading(false);
       }
     }
 
@@ -1426,7 +1415,7 @@
     }
 
     // นำเข้าไฟล์ ใช้ร่วมกันทั้งป๊อปอัพและ Settings > Import Data (Google Sheet ใช้ linkSheet แทน)
-    // source: { file } | target: 'main' | 'retention' - ไฟล์ที่นำเข้า "แทนที่" ข้อมูลชุดนั้นทั้งหมดเสมอ และยกเลิกการเชื่อมชีตของชุดนั้น
+    // source: { file } | target: 'main' | 'retention' - ไฟล์ที่นำเข้า "แทนที่" ข้อมูลชุดนั้นทั้งหมดเสมอ (ลิงก์ชีตที่เชื่อมไว้ยังอยู่)
     // (นำเข้าไฟล์เดิมซ้ำก็ได้ข้อมูลชุดเดิม ไม่ซ้ำซ้อน) บันทึกขึ้นระบบก่อน แล้วค่อยแสดงผล - ถ้าบันทึกไม่สำเร็จ ข้อมูลเดิมไม่เปลี่ยน
     // คืน { total } ถ้าไม่สำเร็จจะ reject พร้อมข้อความให้ผู้ใช้
     async function importData(source, target) {
@@ -1514,6 +1503,11 @@
           if (!input.value.trim()) { input.focus(); return; }
           try {
             const result = await linkSheet(target, input.value, 'popup');
+            if (result.syncError) {
+              status.textContent = 'Google Sheet · บันทึกลิงก์แล้ว แต่ยังดึงข้อมูลไม่ได้: ' + result.syncError;
+              status.className = 'import-popup-status error';
+              return;
+            }
             status.textContent = 'Google Sheet · นำเข้าแล้ว ' + result.total.toLocaleString() + ' แถว · ระบบจะดึงข้อมูลล่าสุดให้เองทุก 1 นาที';
             status.className = 'import-popup-status success';
             doneBtn.textContent = 'เข้าสู่ Dashboard';
@@ -3530,7 +3524,7 @@
   <script src="kpisetting.js?v=4"></script>
   <script src="membership.js?v=23"></script>
   <script src="api-client.js?v=2"></script>
-  <script src="settings.js?v=18"></script>
+  <script src="settings.js?v=19"></script>
   <script src="hide-text-icons.js?v=1"></script>
 </body>
 </html>

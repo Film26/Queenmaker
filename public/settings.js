@@ -594,7 +594,7 @@ window.stgSwitchMainTab = function(tab) {
 // =====================================================
 // Import Data: ไฟล์ (แทนที่ข้อมูลชุดนั้นทั้งหมด - window.qmImportData ใน dashboard.html ตัวเดียวกับป๊อปอัพนำเข้า) หรือ
 // ลิงก์ Google Sheet ที่ระบบจำไว้และดึงข้อมูลล่าสุดให้เองทุกนาที (window.qmLinkSheet ฯลฯ - ดู lib/sheetSource.js)
-// ข้อมูลบันทึกบนเซิร์ฟเวอร์ขององค์กร ทุกคนเห็นชุดเดียวกัน - นำเข้าไฟล์ = ยกเลิกการเชื่อมชีตของชุดนั้น
+// ข้อมูลบันทึกบนเซิร์ฟเวอร์ขององค์กร ทุกคนเห็นชุดเดียวกัน - ลิงก์ที่วางไว้อยู่จนกว่าจะกดยกเลิกการเชื่อมต่อเอง
 // =====================================================
 const STG_IMPORT_TARGETS = [
   { id: 'main', icon: 'fa-file-import', label: 'Import data : CRM' },
@@ -631,7 +631,7 @@ function stgBuildImportSection() {
       <div class="stg-section-toolbar">
         <div>
           <h3>นำเข้าข้อมูล</h3>
-          <p class="stg-subtitle">เลือกไฟล์ (แทนที่ข้อมูลเดิมของชุดนั้นทั้งหมด) หรือเชื่อมลิงก์ Google Sheet ให้ระบบดึงข้อมูลล่าสุดให้เองทุก 1 นาที</p>
+          <p class="stg-subtitle">เลือกไฟล์ (แทนที่ข้อมูลเดิมของชุดนั้นทั้งหมด ลิงก์ที่เชื่อมไว้ยังอยู่) หรือเชื่อมลิงก์ Google Sheet ให้ระบบดึงข้อมูลล่าสุดให้เองทุก 1 นาที</p>
           <p class="stg-subtitle" id="stg-sheet-share-hint"></p>
         </div>
       </div>
@@ -650,7 +650,6 @@ function stgLoadSheetSources() {
   if (typeof window.qmGetSheetSources !== 'function') return;
   window.qmGetSheetSources().then(data => {
     const hint = document.getElementById('stg-sheet-share-hint');
-    if (hint) hint.innerHTML = '<i class="fas fa-circle-info"></i> ลิงก์ชีตปกติ: ระบบจะให้เข้าสู่ระบบ Google ด้วยบัญชีที่เปิดชีตนั้นได้ แล้วดึงข้อมูลด้วยสิทธิ์ของบัญชีนั้น (ชีตไม่ต้องเปิดสาธารณะ)';
     STG_IMPORT_TARGETS.forEach(t => stgShowSheetSource(t.id, data.sources && data.sources[t.id]));
     // ผลการเชื่อมลิงก์ตอนกลับมาจากหน้า Google (ดู showSheetLinkResult ใน dashboard.html)
     const notice = window.qmSheetLinkNotice;
@@ -671,7 +670,7 @@ function stgShowSheetSource(target, src) {
   if (!src) { status.textContent = ''; return; }
   if (document.activeElement !== input) input.value = src.url;
   if (src.lastError) {
-    status.textContent = 'เชื่อมลิงก์อยู่ แต่ดึงข้อมูลครั้งล่าสุดไม่สำเร็จ: ' + src.lastError;
+    status.textContent = 'เชื่อมลิงก์ไว้แล้ว · ดึงข้อมูลครั้งล่าสุดไม่สำเร็จ: ' + src.lastError;
     status.style.color = '#b91c1c';
   } else {
     status.textContent = 'เชื่อมลิงก์อยู่' + (src.googleEmail ? ' (ดึงด้วยบัญชี ' + src.googleEmail + ')' : '') + ' · อัปเดตล่าสุด ' + (stgFormatTime(src.lastSyncedAt) || '-') + ' · ระบบดึงข้อมูลใหม่ให้อัตโนมัติทุก 1 นาที';
@@ -685,7 +684,7 @@ function stgRunImport(source, target, statusId, sourceName) {
     const status = document.getElementById(statusId);
     if (status) { status.textContent = message; status.style.color = '#15803d'; }
     stgToast('นำเข้าข้อมูลสำเร็จ', 'success');
-    stgLoadSheetSources(); // นำเข้าไฟล์ = ยกเลิกการเชื่อมชีตของชุดนั้น
+    stgLoadSheetSources();
     return true;
   }).catch(err => {
     console.error('[Settings] นำเข้าข้อมูลไม่สำเร็จ', err);
@@ -707,13 +706,15 @@ window.stgLinkSheet = function(target) {
   const status = document.getElementById('stg-sheet-status-' + target);
   if (!input.value.trim()) { input.focus(); return; }
   window.qmLinkSheet(target, input.value, 'settings').then(result => {
+    stgLoadSheetSources(); // ลิงก์ที่บันทึกไว้ + สถานะการดึงข้อมูล
+    if (result.syncError) { stgToast('บันทึกลิงก์แล้ว แต่ยังดึงข้อมูลไม่ได้', 'error'); return; }
     const count = document.getElementById('stg-import-status-' + target);
     if (count) { count.textContent = 'Google Sheet · นำเข้าแล้ว ' + result.total.toLocaleString() + ' แถว'; count.style.color = '#15803d'; }
     stgToast('เชื่อมลิงก์ Google Sheet สำเร็จ', 'success');
-    stgLoadSheetSources();
   }).catch(err => {
     console.error('[Settings] เชื่อมลิงก์ไม่สำเร็จ', err);
     if (status) { status.textContent = err.message; status.style.color = '#b91c1c'; }
+    stgLoadSheetSources();
     stgToast('เชื่อมลิงก์ไม่สำเร็จ', 'error');
   });
 };

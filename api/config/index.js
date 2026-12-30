@@ -23,14 +23,16 @@ const { getClientIp } = require('../../lib/reqUtils');
 //      less the customers moved to another admin, plus every row of the customers moved to them - lib/assignStore.js)
 // GET  ?action=sources                           -> linked Google Sheets (Super Admin / CEO)
 // POST ?dataset=..&action=sync                   -> re-read the linked sheet if due (any role - keeps the dashboard live)
-// POST ?dataset=..&action=link   { url }          -> Publish-to-web / Apps Script link: remember it and read it now (Super Admin / CEO)
+// POST ?dataset=..&action=link   { url }          -> any Google Sheet / Apps Script link: kept as pasted and read now - with the
+//                                                     org's linked Google account, else as a shared/published sheet; it stays
+//                                                     linked even when it can't be read yet ({ syncError }) (Super Admin / CEO)
 // POST ?dataset=..&action=prepare-link { url, returnTo } -> regular sheet link: -> { nonce } for the Google sign-in
 //      redirect (/api/auth/google/sheets-start?nonce=..), whose callback checks that account can open the sheet and links it
 // GET  ?action=link-status&nonce=..               -> outcome of that sign-in, for the person who started it
 // POST ?dataset=..&action=unlink                 -> forget the link, keep the data (Super Admin / CEO)
 // POST ?dataset=..&action=chunk  { version, index, rows, admins }                     (Super Admin / CEO)
 // POST ?dataset=..&action=commit { version, chunkCount, rowCount, baseVersion, mode, sourceName } (Super Admin / CEO)
-//      - a file import replaces the dataset, so it also unlinks the sheet (or the next sync would overwrite it)
+//      - a file import replaces the data but leaves the linked sheet as it is (it is read again when the sheet changes)
 function forbidden(req, res, sessionUser) {
   auditLog.append({ type: 'unauthorized_access', reason: 'forbidden_role', userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, path: req.url, method: req.method, ip: getClientIp(req) });
   return res.status(403).json({ error: 'Forbidden' });
@@ -92,18 +94,12 @@ async function handleData(req, res, sessionUser) {
       return res.status(200).json({ nonce });
     }
     if (q.action === 'link') {
-      // a regular sheet is read with the linking person's Google permission - see prepare-link
-      if (sheetSource.parseLink(body.url).kind === 'sheet') return res.status(400).json({ error: 'needs_google' });
-      const previous = await sheetSource.snapshotSource(sessionUser.orgId, dataset); // put back if the new link fails
-      await sheetSource.setSource(sessionUser.orgId, dataset, String(body.url).trim(), sessionUser.username);
+      // the link is kept as pasted, readable or not (no Google sign-in) - syncError says why it can't be read yet
+      await sheetSource.saveLink(sessionUser.orgId, dataset, body.url, sessionUser.username);
       const result = await sheetSource.syncDataset(sessionUser.orgId, dataset, { force: true });
-      if (result.status === 'error') {
-        await sheetSource.restoreSource(sessionUser.orgId, dataset, previous);
-        return res.status(400).json({ error: result.error });
-      }
       const manifest = await datasetStore.getManifest(sessionUser.orgId, dataset);
-      await auditLog.append({ type: 'sheet_linked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, url: String(body.url).trim(), rowCount: manifest ? manifest.rowCount : 0 });
-      return res.status(200).json(Object.assign({}, manifest, { linked: true }));
+      await auditLog.append({ type: 'sheet_linked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, url: String(body.url).trim(), rowCount: manifest ? manifest.rowCount : 0, syncError: result.error || undefined });
+      return res.status(200).json(Object.assign({}, manifest, { linked: true, syncError: result.status === 'error' ? result.error : '' }));
     }
     if (q.action === 'unlink') {
       const oldSource = await sheetSource.getSource(sessionUser.orgId, dataset);
@@ -120,11 +116,9 @@ async function handleData(req, res, sessionUser) {
         chunkCount: body.chunkCount, rowCount: body.rowCount, baseVersion: body.baseVersion,
         sourceName: body.sourceName, updatedBy: sessionUser.username
       });
-      const oldSource = await sheetSource.getSource(sessionUser.orgId, dataset);
-      const hadSheet = !!oldSource;
-      if (hadSheet) await sheetSource.removeSource(sessionUser.orgId, dataset);
-      await auditLog.append({ type: 'data_import', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, mode: 'replace', rowCount: manifest.rowCount, sourceName: manifest.sourceName, unlinkedSheet: hadSheet, unlinkedUrl: hadSheet ? oldSource.url : undefined });
-      return res.status(200).json(Object.assign({}, manifest, { linked: false }));
+      // a file import leaves the linked sheet as it is (the link only changes when someone links/unlinks it)
+      await auditLog.append({ type: 'data_import', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, mode: 'replace', rowCount: manifest.rowCount, sourceName: manifest.sourceName });
+      return res.status(200).json(Object.assign({}, manifest, { linked: !!(await sheetSource.getSource(sessionUser.orgId, dataset)) }));
     }
     return res.status(400).json({ error: 'Unknown action' });
   } catch (e) {
