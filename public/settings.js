@@ -45,11 +45,11 @@ window.getSegmentRules = function() {
 
 // รอบเติมสินค้า (วันที่สินค้าใช้หมด) ทีละ SKU - Segment 2 ของ InsightHub/Membership (getProductDays ใน insighthub.js)
 // เก็บใน config ขององค์กรภายใต้คีย์ RefillDays = { items: [{ key, days }], excluded: [key] } ยังไม่เคยบันทึก = ค่าเริ่มต้นใน insighthub.js
-// ตารางแสดงทุก SKU ที่ขายตั้งแต่ REFILL_SKU_SINCE (คอลัมน์ Product Set แยกด้วย |) อัตโนมัติ ไม่รวมของแถม (qmIsGiftProduct)
+// ตารางแสดงทุก SKU ที่ขายตั้งแต่ STG_REFILL_SKU_SINCE (คอลัมน์ Product Set แยกด้วย |) อัตโนมัติ ไม่รวมของแถม (qmIsGiftProduct)
 // และ SKU ที่ลบออกจากตาราง (excluded) - SKU ใหม่ที่ยังไม่ได้ตั้ง เดารอบเติมจาก SKU กลุ่มเดียวกัน (เช่น PLUS = 4 -> 7 วัน/ชิ้น)
 // สินค้าที่ไม่มีรอบเติม (ของแถม/ยังไม่ได้ตั้ง) ไม่นำมาคิด Segment 2
 const REFILL_DAYS_KEY = 'RefillDays';
-const REFILL_SKU_SINCE = 20260101;
+const STG_REFILL_SKU_SINCE = window.QM_REFILL_SKU_SINCE || 20260101;
 const stgRefillKey = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
 // ของแถม เช่น แก้วน้ำ ขวดเชค ผ้าปิดตา ถุงผ้า กระเป๋า
 const QM_GIFT_PATTERN = /แก้ว|ขวด|เชค|เชก|เขย่า|ผ้าปิดตา|ถุงผ้า|ถุง|กระเป๋า|ของแถม|แถม|ของขวัญ|ร่ม|พวงกุญแจ|สติ๊กเกอร์|สติกเกอร์|โปสการ์ด|การ์ด|กล่องเปล่า|TUMBLER|GLASS|\bCUP\b|BOTTLE|SHAKER|\bBAG\b|TOTE|EYE ?MASK|GIFT|FREE|PREMIUM/i;
@@ -63,7 +63,7 @@ function stgDefaultRefillItems() {
   const defaults = window.QM_DEFAULT_REFILL_DAYS || {};
   return Object.keys(defaults).map(k => ({ key: stgRefillKey(k), days: defaults[k] })).filter((it, i, a) => a.findIndex(x => x.key === it.key) === i);
 }
-// SKU ที่ขายตั้งแต่ REFILL_SKU_SINCE (ไม่รวมของแถม) -> [key]
+// SKU ที่ขายตั้งแต่ STG_REFILL_SKU_SINCE (ไม่รวมของแถม) -> [key]
 let __stgSkuCache = { src: undefined, value: [] };
 function stgRefillDataSkus() {
   const data = (typeof rawData !== 'undefined') ? rawData : (window.rawData || []);
@@ -71,7 +71,7 @@ function stgRefillDataSkus() {
   const found = new Set();
   data.forEach(row => {
     const d = typeof parseDate === 'function' && typeof window.getRowDateStr === 'function' ? parseDate(window.getRowDateStr(row)) : null;
-    if (!d || d.y * 10000 + d.m * 100 + d.d < REFILL_SKU_SINCE) return;
+    if (!d || d.y * 10000 + d.m * 100 + d.d < STG_REFILL_SKU_SINCE) return;
     const v = typeof getRowValue === 'function' ? getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) : '';
     String(v || '').split('|').map(stgRefillKey).forEach(k => { if (k && !window.qmIsGiftProduct(k)) found.add(k); });
   });

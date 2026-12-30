@@ -115,6 +115,10 @@ window.QM_DEFAULT_REFILL_DAYS = productConfig;
 // สินค้าที่ไม่มีรอบเติม (ของแถม เช่น แก้วน้ำ ผ้าปิดตา ถุงผ้า หรือยังไม่ได้ตั้ง) -> null = ไม่นำมาคิด Segment 2
 // REFILL_FALLBACK_DAYS ใช้เฉพาะตอนออเดอร์ล่าสุดไม่มีสินค้าที่มีรอบเติมเลย (Segment 2 ของลูกค้ายังต้องมีค่า)
 const REFILL_FALLBACK_DAYS = 30;
+// SKU แบบใหม่ใช้ตั้งแต่ 01/01/2026 - รอบเติม (Segment 2) คิดจากสินค้าของออเดอร์ตั้งแต่วันนี้เท่านั้น ออเดอร์ก่อนหน้าเป็น SKU แบบเก่า
+// (ยอดซื้อ/ออเดอร์/วันที่ซื้อล่าสุด/Segment 1 และส่วนอื่นของระบบยังนับข้อมูลดิบทั้งหมดตามเดิม)
+const REFILL_SKU_SINCE = 20260101;
+window.QM_REFILL_SKU_SINCE = REFILL_SKU_SINCE;
 function getRefillTable() {
   const cfg = typeof window.getRefillDaysConfig === 'function' ? window.getRefillDaysConfig() : null;
   return cfg || { map: productConfig };
@@ -540,7 +544,8 @@ function buildInsightCustomers(rawData) {
     const daysSinceLast = Math.max(0, diffTime / (1000 * 60 * 60 * 24));
 
     const lastProductStr = window.getRowValue(lastOrder.row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) || "-";
-    const refillWindow = getRefillWindow(lastProductStr);
+    const lastDayNum = lastPurchaseDate.getFullYear() * 10000 + (lastPurchaseDate.getMonth() + 1) * 100 + lastPurchaseDate.getDate();
+    const refillWindow = getRefillWindow(lastDayNum >= REFILL_SKU_SINCE ? lastProductStr : ''); // SKU เก่า = รอบเติมพื้นฐาน
     const nextPurchaseDateObj = new Date(lastPurchaseDate.getTime() + refillWindow * 24 * 60 * 60 * 1000);
 
     let ltvTier = "🐚 4. General";

@@ -92,12 +92,17 @@ function memProductSegments(c, latest) {
 }
 function memSegmentsOf(c, latest) {
   const days = memDaysBetween(c.last, latest);
-  const seg = getCustomerSegments(days, getRefillWindow(c.lastProduct));
+  // ออเดอร์ล่าสุดก่อน 01/01/2026 = SKU แบบเก่า ไม่นำสินค้ามาคิดรอบเติม
+  const newSku = c.last && c.last.val >= (window.QM_REFILL_SKU_SINCE || 20260101);
+  const seg = getCustomerSegments(days, getRefillWindow(newSku ? c.lastProduct : ''));
   const products = memProductSegments(c, latest);
-  const refill = products.filter(p => p.seg === 'REFILL').map(p => p.family);
+  // สินค้าใกล้หมด = ทีละสินค้า (ซื้อหลายชุดในออเดอร์เดียว เช่น PLUS = 6|GOLD = 3 ถึงรอบทั้งคู่ -> ขึ้นทั้ง 2 ตัว)
+  // พร้อมจำนวนวันที่เหลือก่อนหมด (rw - วันที่ผ่านมา) เรียงจากใกล้หมดที่สุด
+  const refill = products.filter(p => p.seg === 'REFILL').map(p => ({ p, left: p.rw - p.days }))
+    .sort((a, b) => a.left - b.left)
+    .map(({ p, left }) => p.key + ' (' + (left > 0 ? 'อีก ' + left + ' วัน' : left === 0 ? 'หมดวันนี้' : 'เลยมา ' + (-left) + ' วัน') + ')');
   // สินค้าตัวไหนถึงรอบเติม = REFILL แม้ออเดอร์ล่าสุดจะเป็นสินค้าอื่น
   const segment2 = refill.length ? 'REFILL' : seg.segment2;
-  if (segment2 === 'REFILL' && !refill.length && c.lastProduct) refill.push(c.lastProduct);
   return { days, segment1: seg.segment1, segment2, refill, products };
 }
 function memMaskPhone(p) {
@@ -143,7 +148,8 @@ function memBuildBase(rows) {
     if (!c.first || val < c.first.val) c.first = dd;
     const prodStr = String(getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) || '');
     // ครั้งล่าสุดที่ซื้อแต่ละกลุ่มสินค้า และชุดที่ซื้อครั้งนั้น (Segment 2 ทีละสินค้า ดู memProductSegments)
-    prodStr.split('|').map(memProductKey).filter(k => k && !(window.qmIsGiftProduct && window.qmIsGiftProduct(k))).forEach(key => {
+    // เฉพาะออเดอร์ตั้งแต่ 01/01/2026 (SKU แบบใหม่ - insighthub.js REFILL_SKU_SINCE) ยอด/ออเดอร์ยังนับทุกแถว
+    if (val >= (window.QM_REFILL_SKU_SINCE || 20260101)) prodStr.split('|').map(memProductKey).filter(k => k && !(window.qmIsGiftProduct && window.qmIsGiftProduct(k))).forEach(key => {
       const fam = memProductFamily(key);
       const f = c.families[fam];
       if (!f || val >= f.last.val) c.families[fam] = { last: dd, key };
