@@ -94,19 +94,21 @@ async function handleData(req, res, sessionUser) {
     if (q.action === 'link') {
       // a regular sheet is read with the linking person's Google permission - see prepare-link
       if (sheetSource.parseLink(body.url).kind === 'sheet') return res.status(400).json({ error: 'needs_google' });
+      const previous = await sheetSource.snapshotSource(sessionUser.orgId, dataset); // put back if the new link fails
       await sheetSource.setSource(sessionUser.orgId, dataset, String(body.url).trim(), sessionUser.username);
       const result = await sheetSource.syncDataset(sessionUser.orgId, dataset, { force: true });
       if (result.status === 'error') {
-        await sheetSource.removeSource(sessionUser.orgId, dataset);
+        await sheetSource.restoreSource(sessionUser.orgId, dataset, previous);
         return res.status(400).json({ error: result.error });
       }
       const manifest = await datasetStore.getManifest(sessionUser.orgId, dataset);
-      await auditLog.append({ type: 'sheet_linked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, rowCount: manifest ? manifest.rowCount : 0 });
+      await auditLog.append({ type: 'sheet_linked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, url: String(body.url).trim(), rowCount: manifest ? manifest.rowCount : 0 });
       return res.status(200).json(Object.assign({}, manifest, { linked: true }));
     }
     if (q.action === 'unlink') {
+      const oldSource = await sheetSource.getSource(sessionUser.orgId, dataset);
       await sheetSource.removeSource(sessionUser.orgId, dataset);
-      await auditLog.append({ type: 'sheet_unlinked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset });
+      await auditLog.append({ type: 'sheet_unlinked', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, url: oldSource ? oldSource.url : undefined });
       return res.status(200).json({ ok: true });
     }
     if (q.action === 'chunk') {
@@ -118,9 +120,10 @@ async function handleData(req, res, sessionUser) {
         chunkCount: body.chunkCount, rowCount: body.rowCount, baseVersion: body.baseVersion,
         sourceName: body.sourceName, updatedBy: sessionUser.username
       });
-      const hadSheet = !!(await sheetSource.getSource(sessionUser.orgId, dataset));
+      const oldSource = await sheetSource.getSource(sessionUser.orgId, dataset);
+      const hadSheet = !!oldSource;
       if (hadSheet) await sheetSource.removeSource(sessionUser.orgId, dataset);
-      await auditLog.append({ type: 'data_import', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, mode: 'replace', rowCount: manifest.rowCount, sourceName: manifest.sourceName, unlinkedSheet: hadSheet });
+      await auditLog.append({ type: 'data_import', orgId: sessionUser.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset, mode: 'replace', rowCount: manifest.rowCount, sourceName: manifest.sourceName, unlinkedSheet: hadSheet, unlinkedUrl: hadSheet ? oldSource.url : undefined });
       return res.status(200).json(Object.assign({}, manifest, { linked: false }));
     }
     return res.status(400).json({ error: 'Unknown action' });

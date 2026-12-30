@@ -202,10 +202,24 @@ function backToDashboard(res, nonce) {
   res.end();
 }
 
-async function handleSheetsStart(req, res) {
+// The person linking: this browser's login when it is the one who asked for the link, else the account that
+// asked (request.userId) - the page is a full navigation, so it carries the browser's cookie, which may hold
+// another account logged in later in another tab (public/tab-session.js); the secret nonce, made for that
+// account only a few minutes ago, identifies it. Still checked live: active, same org, allowed to import.
+async function linkingUser(req, request) {
   const sessionUser = await getAuthorizedUser(req);
+  if (sessionUser && request && sessionUser.id === request.userId) return sessionUser;
+  if (!request) return null;
+  const user = (await userStore.loadUsersByOrg(request.orgId)).find(u => u.id === request.userId);
+  if (!user || !user.active) return null;
+  const access = await userStore.accessOf(user);
+  return { id: user.id, username: user.username, name: user.name, role: user.role, orgId: user.orgId || request.orgId, permissions: access.permissions };
+}
+
+async function handleSheetsStart(req, res) {
   const nonce = String((req.query && req.query.nonce) || '');
   const request = nonce ? await sheetSource.getLinkRequest(nonce) : null;
+  const sessionUser = await linkingUser(req, request);
   if (!sessionUser || sessionUser.permissions.indexOf('import') === -1 || !request || request.status !== 'pending' ||
       request.userId !== sessionUser.id || request.orgId !== sessionUser.orgId) {
     return backToDashboard(res, 'invalid');
@@ -233,7 +247,7 @@ async function handleSheetsCallback(req, res, { code, state, error, expectedStat
   const nonce = state.split('.')[1];
   try {
     const request = await sheetSource.getLinkRequest(nonce);
-    const sessionUser = await getAuthorizedUser(req);
+    const sessionUser = await linkingUser(req, request);
     if (!request || state !== expectedState || !sessionUser || request.userId !== sessionUser.id || request.orgId !== sessionUser.orgId ||
         sessionUser.permissions.indexOf('import') === -1) {
       return backToDashboard(res, 'invalid');
@@ -260,15 +274,17 @@ async function handleSheetsCallback(req, res, { code, state, error, expectedStat
     if (!tokenData.refresh_token) return fail('Google ไม่ได้ให้สิทธิ์อ่านชีตต่อเนื่อง กรุณากดเชื่อมลิงก์ใหม่');
 
     const email = String(claims.email || '').toLowerCase();
+    // a link that fails leaves the one there was before as it was
+    const previous = await sheetSource.snapshotSource(request.orgId, request.dataset);
     await sheetSource.setSource(request.orgId, request.dataset, request.url, sessionUser.username, { email, refreshToken: tokenData.refresh_token });
     const result = await sheetSource.syncDataset(request.orgId, request.dataset, { force: true });
     if (result.status === 'error') {
-      await sheetSource.removeSource(request.orgId, request.dataset);
+      await sheetSource.restoreSource(request.orgId, request.dataset, previous);
       return fail(result.error);
     }
     const manifest = await datasetStore.getManifest(request.orgId, request.dataset);
     const rowCount = manifest ? manifest.rowCount : 0;
-    await auditLog.append({ type: 'sheet_linked', orgId: request.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset: request.dataset, googleEmail: email, rowCount });
+    await auditLog.append({ type: 'sheet_linked', orgId: request.orgId, userId: sessionUser.id, username: sessionUser.username, role: sessionUser.role, ip: getClientIp(req), dataset: request.dataset, url: request.url, googleEmail: email, rowCount });
     await sheetSource.finishLinkRequest(nonce, { status: 'success', rowCount, googleEmail: email });
     return backToDashboard(res, nonce);
   } catch (e) {

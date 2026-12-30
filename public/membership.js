@@ -298,7 +298,7 @@ function memInjectStyles() {
     .mem-ribbon { position: absolute; top: 16px; right: -36px; transform: rotate(45deg); background: #d95f1d; color: #fff; font-size: 10.5px; font-weight: 700; padding: 4px 40px; letter-spacing: 0.3px; }
     .mem-tier-top { padding: 22px 18px 16px; }
     .mem-tier-badge { width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 10px; background: var(--tier-soft); color: var(--tier-fg); display: flex; align-items: center; justify-content: center; font-size: 18px; }
-    .mem-tier-name { font-family: 'Chakra Petch', 'Bai Jamjuree', sans-serif; font-size: 20px; font-weight: 800; color: #1e293b; }
+    .mem-tier-name { font-family: 'Bai Jamjuree', sans-serif; font-size: 20px; font-weight: 700; color: #1e293b; }
     .mem-tier-band { background: var(--tier-band); padding: 14px 18px; font-size: 12.5px; color: #475569; line-height: 1.6; min-height: 64px; display: flex; flex-direction: column; justify-content: center; }
     .mem-tier-band b { color: var(--tier-fg); }
     .mem-tier-price { padding: 18px 18px 6px; font-family: 'Bai Jamjuree', sans-serif; font-size: 30px; font-weight: 700; color: var(--tier-fg); line-height: 1; }
@@ -469,7 +469,7 @@ function renderMembership() {
   const activeCount = data.members.filter(m => m.active).length;
   const avgSpend = total ? data.totalSpend / total : 0;
   const pct = (n, d) => d ? Math.round((n / d) * 100) : 0;
-  const groupName = memState.group === 'all' ? 'ทุกกลุ่ม' : memGroupById(memState.group).name;
+  const groupName = memState.group === 'all' ? 'CRM (ทุกกลุ่ม)' : memGroupById(memState.group).name;
 
   // การ์ดระดับแบบตารางแพ็กเกจ เรียงจากระดับเริ่มต้นไประดับสูงสุด (ซ้ายไปขวา) - เกณฑ์ยอดแสดงตามกลุ่มที่เลือก
   // (ทุกกลุ่ม = แสดงทั้ง 2 ชุด)
@@ -517,7 +517,8 @@ function renderMembership() {
     `<button type="button" class="${memState.period === id ? 'active' : ''}" onclick="memSetPeriod('${id}')">${name}</button>`).join('');
   const segSelect = (key, name, segs) => `<select class="mem-select" onchange="memSetSegment('${key}', this.value)" aria-label="กรอง ${name}">
       <option value="all">${name}: ทั้งหมด</option>${segs.map(s => `<option value="${s}"${memState[key] === s ? ' selected' : ''}>${name}: ${s}</option>`).join('')}</select>`;
-  const groupSeg = [{ id: 'all', name: 'ทุกกลุ่ม' }].concat(MEMBERSHIP_GROUPS).map(g =>
+  // Group: CRM = ลูกค้าทุกกลุ่ม แล้วตามด้วยกลุ่ม Holista, Kides
+  const groupSeg = [{ id: 'all', name: 'CRM' }].concat(MEMBERSHIP_GROUPS).map(g =>
     `<button type="button" class="${memState.group === g.id ? 'active' : ''}" onclick="memSetGroup('${g.id}')">${g.name}</button>`).join('');
 
   const tierChips = [{ id: 'all', name: 'ทั้งหมด' }].concat(MEMBERSHIP_TIERS).map(t =>
@@ -540,7 +541,7 @@ function renderMembership() {
     <div class="mem-controls"${fullAccess ? '' : ' style="margin-top:0;"'}>
       <label>ช่วงที่ดู <span class="mem-seg">${periodSeg}</span></label>
       ${memState.period === 'ytd' ? `<label>ปี <span class="mem-seg">${yearSeg}</span></label>` : ''}
-      <label>เกณฑ์ <span class="mem-seg">${groupSeg}</span></label>
+      <label>Group <span class="mem-seg">${groupSeg}</span></label>
       <span class="mem-period-note">ยอดซื้อ ${full.rangeText} · Tier ยึดยอด 12 เดือน${full.showYtdTier ? ` (${full.tierText})` : ''}</span>
     </div>
 
@@ -929,7 +930,7 @@ function memRenderProfile(container, c, full) {
       <td>${memEsc(o.channel || '-')}</td><td>${memEsc(o.admin || '-')}</td><td class="num"><b>${memMoney(o.amount)}</b></td></tr>`).join('');
 
   const summary = [
-    `ระดับสมาชิก (ยอด 12 เดือน ${full.tierText}): <b>${tier.name}</b> (เกณฑ์ ${memEsc(c.group.name)})${nextTier ? ` · ซื้อเพิ่มอีก <b>${memMoney(toNext)}</b> เพื่อเลื่อนเป็น <b>${nextTier.name}</b>` : ' · อยู่ระดับสูงสุดแล้ว'}`,
+    `ระดับสมาชิก (ยอด 12 เดือน ${full.tierText}): <b>${tier.name}</b> (Group ${memEsc(c.group.name)})${nextTier ? ` · ซื้อเพิ่มอีก <b>${memMoney(toNext)}</b> เพื่อเลื่อนเป็น <b>${nextTier.name}</b>` : ' · อยู่ระดับสูงสุดแล้ว'}`,
     `สั่งซื้อไปแล้ว <b>${lifeOrders.toLocaleString('th-TH')} ครั้ง</b> ยอดสะสม <b>${memMoney(lifeSpend)}</b> · ยอดเฉลี่ยต่อบิล <b>${memMoney(lifeAov)}</b>`,
     `สินค้าที่ซื้อบ่อยที่สุด <b>${memEsc(favorite)}</b> · ช่องทางหลัก <b>${memEsc(c.topChannel)}</b>`,
     `ซื้อล่าสุดเมื่อ <b>${memDateText(c.last)}</b>${isFinite(days) ? ` (${days.toLocaleString('th-TH')} วันก่อนวันที่ล่าสุดในข้อมูล)` : ''}` +
@@ -948,7 +949,7 @@ function memRenderProfile(container, c, full) {
         <h2>${memEsc(c.name)}</h2>
         <div class="mem-pf-tags">
           <span class="mem-tier-pill"><i class="fas ${tier.icon}"></i>${tier.name}</span>
-          <span class="mem-group-tag${c.group.id === 'kides' ? ' kides' : ''}">เกณฑ์ ${memEsc(c.group.name)}</span>
+          <span class="mem-group-tag${c.group.id === 'kides' ? ' kides' : ''}">Group ${memEsc(c.group.name)}</span>
           <span class="mem-cust-phone">Segment 1</span>${memSegPill(segment1)}<span class="mem-cust-phone">Segment 2</span>${memSegPill(segment2)}
         </div>
         <div class="mem-cust-phone" style="margin-top:6px;"><i class="fas fa-phone"></i> ${memEsc(memMaskPhone(c.phone))}</div>
