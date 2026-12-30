@@ -1844,6 +1844,7 @@ function stgInjectStyles() {
       cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: opacity 0.15s;
     }
     .stg-btn:hover { opacity: 0.9; }
+    .stg-btn[hidden] { display: none; } /* e.g. "ยกเลิกการเชื่อมต่อ" when the dataset has no link */
     .stg-btn-primary { background: #1e293b; color: #fff; }
     .stg-btn-ghost { background: #eee; color: #333; }
 
