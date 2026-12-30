@@ -87,7 +87,7 @@ function memProductSegments(c, latest) {
     const f = c.families[fam];
     const days = memDaysBetween(f.last, latest);
     const rw = Math.round((getProductDays(f.key) || 0) * buffer); // 0 = ไม่มีรอบเติม (ของแถม/ยังไม่ตั้ง) -> ไม่คิด
-    return { family: fam, key: f.key, days, rw, seg: getCustomerSegments(days, rw).segment2 };
+    return { family: fam, key: f.key, days, rw, seg: getCustomerSegments(days, rw).segment2, order: f.last.val };
   }).filter(p => p.rw > 0).sort((a, b) => a.days - b.days);
 }
 function memSegmentsOf(c, latest) {
@@ -96,9 +96,11 @@ function memSegmentsOf(c, latest) {
   const newSku = c.last && c.last.val >= (window.QM_REFILL_SKU_SINCE || 20260101);
   const seg = getCustomerSegments(days, getRefillWindow(newSku ? c.lastProduct : ''));
   const products = memProductSegments(c, latest);
-  // สินค้าใกล้หมด = ทีละสินค้า (ซื้อหลายชุดในออเดอร์เดียว เช่น PLUS = 6|GOLD = 3 ถึงรอบทั้งคู่ -> ขึ้นทั้ง 2 ตัว)
-  // พร้อมจำนวนวันที่เหลือก่อนหมด (rw - วันที่ผ่านมา) เรียงจากใกล้หมดที่สุด
-  const refill = products.filter(p => p.seg === 'REFILL').map(p => ({ p, left: p.rw - p.days }))
+  // สินค้าใกล้หมด: ออเดอร์ที่มีสินค้าถึงรอบเติม (REFILL) -> แสดงทุกสินค้าในออเดอร์นั้น (เช่น PLUS = 6|GOLD = 3 ขึ้นทั้ง 2 ตัว)
+  // ยกเว้นตัวที่ซื้อใหม่แล้วในออเดอร์หลังจากนั้น - แต่ละตัวมีจำนวนวันที่เหลือก่อนหมดของตัวเอง (rw - วันที่ผ่านมา)
+  // เรียงจากใกล้หมดที่สุด
+  const dueOrders = new Set(products.filter(p => p.seg === 'REFILL').map(p => p.order));
+  const refill = products.filter(p => dueOrders.has(p.order)).map(p => ({ p, left: p.rw - p.days }))
     .sort((a, b) => a.left - b.left)
     .map(({ p, left }) => p.key + ' (' + (left > 0 ? 'อีก ' + left + ' วัน' : left === 0 ? 'หมดวันนี้' : 'เลยมา ' + (-left) + ' วัน') + ')');
   // สินค้าตัวไหนถึงรอบเติม = REFILL แม้ออเดอร์ล่าสุดจะเป็นสินค้าอื่น
