@@ -43,27 +43,76 @@ window.getSegmentRules = function() {
   return Object.assign({}, DEFAULT_SEGMENT_RULES, saved || {});
 };
 
-// รอบเติมสินค้า (วันที่สินค้าใช้หมด) ทีละสินค้า - Segment 2 ของ InsightHub/Membership (getProductDays ใน insighthub.js)
-// เก็บใน config ขององค์กรภายใต้คีย์ RefillDays = { defaultDays, items: [{ key, days }] } ยังไม่เคยบันทึก = ค่าเริ่มต้นใน insighthub.js
+// รอบเติมสินค้า (วันที่สินค้าใช้หมด) ทีละ SKU - Segment 2 ของ InsightHub/Membership (getProductDays ใน insighthub.js)
+// เก็บใน config ขององค์กรภายใต้คีย์ RefillDays = { items: [{ key, days }], excluded: [key] } ยังไม่เคยบันทึก = ค่าเริ่มต้นใน insighthub.js
+// ตารางแสดงทุก SKU ที่ขายตั้งแต่ REFILL_SKU_SINCE (คอลัมน์ Product Set แยกด้วย |) อัตโนมัติ ไม่รวมของแถม (qmIsGiftProduct)
+// และ SKU ที่ลบออกจากตาราง (excluded) - SKU ใหม่ที่ยังไม่ได้ตั้ง เดารอบเติมจาก SKU กลุ่มเดียวกัน (เช่น PLUS = 4 -> 7 วัน/ชิ้น)
+// สินค้าที่ไม่มีรอบเติม (ของแถม/ยังไม่ได้ตั้ง) ไม่นำมาคิด Segment 2
 const REFILL_DAYS_KEY = 'RefillDays';
+const REFILL_SKU_SINCE = 20260101;
 const stgRefillKey = (s) => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
-function stgDefaultRefillDays() {
-  const defaults = window.QM_DEFAULT_REFILL_DAYS || {};
-  return { defaultDays: 30, items: Object.keys(defaults).map(k => ({ key: stgRefillKey(k), days: defaults[k] })).filter((it, i, a) => a.findIndex(x => x.key === it.key) === i) };
-}
-function stgGetRefillDays() {
+// ของแถม เช่น แก้วน้ำ ขวดเชค ผ้าปิดตา ถุงผ้า กระเป๋า
+const QM_GIFT_PATTERN = /แก้ว|ขวด|เชค|เชก|เขย่า|ผ้าปิดตา|ถุงผ้า|ถุง|กระเป๋า|ของแถม|แถม|ของขวัญ|ร่ม|พวงกุญแจ|สติ๊กเกอร์|สติกเกอร์|โปสการ์ด|การ์ด|กล่องเปล่า|TUMBLER|GLASS|\bCUP\b|BOTTLE|SHAKER|\bBAG\b|TOTE|EYE ?MASK|GIFT|FREE|PREMIUM/i;
+window.qmIsGiftProduct = (name) => QM_GIFT_PATTERN.test(String(name || ''));
+const stgRefillFamily = (key) => { const m = key.match(/^(.*?)\s*=\s*(\d+(?:\.\d+)?)\s*$/); return m ? { family: m[1].trim(), qty: Number(m[2]) } : null; };
+function stgSavedRefillDays() {
   const saved = window.AppData && window.AppData.config && window.AppData.config[REFILL_DAYS_KEY];
-  return saved && Array.isArray(saved.items) ? saved : stgDefaultRefillDays();
+  return saved && Array.isArray(saved.items) ? saved : null;
 }
-let __stgRefillCache = { src: undefined, value: null };
-// -> { version, defaultDays, map: { KEY: days } } (version เปลี่ยนเมื่อแก้ ใช้ล้างแคชของหน้าที่คำนวณ Segment)
+function stgDefaultRefillItems() {
+  const defaults = window.QM_DEFAULT_REFILL_DAYS || {};
+  return Object.keys(defaults).map(k => ({ key: stgRefillKey(k), days: defaults[k] })).filter((it, i, a) => a.findIndex(x => x.key === it.key) === i);
+}
+// SKU ที่ขายตั้งแต่ REFILL_SKU_SINCE (ไม่รวมของแถม) -> [key]
+let __stgSkuCache = { src: undefined, value: [] };
+function stgRefillDataSkus() {
+  const data = (typeof rawData !== 'undefined') ? rawData : (window.rawData || []);
+  if (__stgSkuCache.src === data) return __stgSkuCache.value;
+  const found = new Set();
+  data.forEach(row => {
+    const d = typeof parseDate === 'function' && typeof window.getRowDateStr === 'function' ? parseDate(window.getRowDateStr(row)) : null;
+    if (!d || d.y * 10000 + d.m * 100 + d.d < REFILL_SKU_SINCE) return;
+    const v = typeof getRowValue === 'function' ? getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) : '';
+    String(v || '').split('|').map(stgRefillKey).forEach(k => { if (k && !window.qmIsGiftProduct(k)) found.add(k); });
+  });
+  __stgSkuCache = { src: data, value: Array.from(found).sort() };
+  return __stgSkuCache.value;
+}
+// เดารอบเติมของ SKU จาก SKU กลุ่มเดียวกันที่รู้แล้ว (วันต่อชิ้น x จำนวน) - เดาไม่ได้ = null
+function stgGuessRefillDays(key, items) {
+  const me = stgRefillFamily(key);
+  if (!me || !me.qty) return null;
+  const perUnit = items.map(it => ({ f: stgRefillFamily(it.key), days: Number(it.days) }))
+    .filter(x => x.f && x.f.family === me.family && x.f.qty > 0 && x.days > 0).map(x => x.days / x.f.qty).sort((a, b) => a - b);
+  if (!perUnit.length) return null;
+  const days = Math.round(perUnit[Math.floor(perUnit.length / 2)] * me.qty);
+  return Math.min(3650, Math.max(1, days));
+}
+// แถวของตาราง: SKU ที่ตั้งไว้ + SKU ในข้อมูลตั้งแต่ปี 2026 ที่ยังไม่มี (auto, days เดาไว้หรือว่าง)
+// -> [{ key, days (number|null), auto }]
+function stgRefillRows() {
+  const saved = stgSavedRefillDays();
+  const base = saved ? saved.items : stgDefaultRefillItems();
+  const excluded = new Set(((saved && saved.excluded) || []).map(stgRefillKey));
+  const rows = base.filter(it => !window.qmIsGiftProduct(it.key)).map(it => ({ key: stgRefillKey(it.key), days: Number(it.days), auto: false }));
+  const known = new Set(rows.map(r => r.key));
+  const known2 = rows.concat(stgDefaultRefillItems());
+  stgRefillDataSkus().forEach(k => {
+    if (known.has(k) || excluded.has(k)) return;
+    known.add(k);
+    rows.push({ key: k, days: stgGuessRefillDays(k, known2), auto: true });
+  });
+  return rows;
+}
+let __stgRefillCache = { src: undefined, data: undefined, value: null };
+// -> { version, map: { KEY: days } } (version เปลี่ยนเมื่อแก้/ข้อมูลเปลี่ยน ใช้ล้างแคชของหน้าที่คำนวณ Segment)
 window.getRefillDaysConfig = function() {
   const saved = window.AppData && window.AppData.config && window.AppData.config[REFILL_DAYS_KEY];
-  if (!saved || !Array.isArray(saved.items)) return null; // ใช้ค่าเริ่มต้นใน insighthub.js
-  if (__stgRefillCache.src !== saved) {
+  const data = (typeof rawData !== 'undefined') ? rawData : window.rawData;
+  if (__stgRefillCache.src !== saved || __stgRefillCache.data !== data || !__stgRefillCache.value) {
     const map = {};
-    saved.items.forEach(it => { map[stgRefillKey(it.key)] = Number(it.days); });
-    __stgRefillCache = { src: saved, value: { version: JSON.stringify(saved), defaultDays: Number(saved.defaultDays) || 30, map } };
+    stgRefillRows().forEach(r => { if (r.days > 0) map[r.key] = r.days; });
+    __stgRefillCache = { src: saved, data, value: { version: JSON.stringify(map), map } };
   }
   return __stgRefillCache.value;
 };
@@ -811,50 +860,48 @@ function stgBuildSegmentSection() {
     ${stgBuildRefillSection()}`;
 }
 
-// รอบเติมของแต่ละสินค้า (ชื่อตามคอลัมน์สินค้า/Product Set ในข้อมูล เช่น "PLUS = 10") - Segment 2 ดูทีละสินค้าตามตารางนี้
-function stgRefillRowHtml(key, days) {
-  return `<tr class="stg-refill-row">
-    <td style="text-align:left;"><input type="text" class="stg-input stg-refill-key" value="${stgEscapeHtml(key)}" placeholder="เช่น PLUS = 10" maxlength="200"></td>
-    <td><input type="number" class="stg-input stg-mig-input stg-refill-days" min="1" max="3650" step="1" value="${stgEscapeHtml(days)}"> วัน</td>
-    <td><button type="button" class="stg-icon-btn stg-icon-btn-danger" title="ลบสินค้านี้" onclick="this.closest('tr').remove()"><i class="fas fa-trash"></i></button></td>
+// รอบเติมของแต่ละ SKU (ชื่อตามคอลัมน์ Product Set ในข้อมูล เช่น "PLUS = 10") - Segment 2 ดูทีละสินค้าตามตารางนี้
+// auto = SKU ใหม่จากข้อมูลที่ยังไม่ได้บันทึก
+function stgRefillRowHtml(key, days, auto) {
+  return `<tr class="stg-refill-row${auto ? ' stg-refill-auto' : ''}">
+    <td style="text-align:left;"><input type="text" class="stg-input stg-refill-key" value="${stgEscapeHtml(key)}" placeholder="เช่น PLUS = 10" maxlength="200">${auto ? ' <span class="stg-refill-new">ใหม่</span>' : ''}</td>
+    <td><input type="number" class="stg-input stg-mig-input stg-refill-days" min="1" max="3650" step="1" value="${days > 0 ? stgEscapeHtml(days) : ''}" placeholder="ยังไม่ตั้ง"> วัน</td>
+    <td><button type="button" class="stg-icon-btn stg-icon-btn-danger" title="ลบออกจากตาราง (ไม่นำมาคิด Segment 2)" onclick="stgRemoveRefillRow(this)"><i class="fas fa-trash"></i></button></td>
   </tr>`;
 }
-// สินค้าในข้อมูลที่ยังไม่มีในตาราง (ใช้รอบเติมเริ่มต้น) - คลิกเพื่อเพิ่ม
-function stgRefillMissingProducts(cfg) {
-  const known = new Set(cfg.items.map(it => stgRefillKey(it.key)));
-  const found = new Set();
-  const data = (typeof rawData !== 'undefined') ? rawData : [];
-  data.forEach(row => {
-    const v = typeof getRowValue === 'function' ? getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) : '';
-    String(v || '').split('|').map(stgRefillKey).forEach(k => { if (k && !known.has(k)) found.add(k); });
-  });
-  return Array.from(found).sort().slice(0, 60);
-}
+// SKU ที่ลบออกจากตาราง - จำไว้ตอนบันทึก (excluded) จะได้ไม่กลับมาเองจากข้อมูล
+let __stgRefillRemoved = new Set();
+window.stgRemoveRefillRow = function(btn) {
+  const tr = btn.closest('tr');
+  const key = stgRefillKey(tr.querySelector('.stg-refill-key').value);
+  if (key) __stgRefillRemoved.add(key);
+  tr.remove();
+};
 function stgBuildRefillSection() {
-  const cfg = stgGetRefillDays();
-  const missing = stgRefillMissingProducts(cfg);
+  __stgRefillRemoved = new Set();
+  const rows = stgRefillRows();
+  const fresh = rows.filter(r => r.auto);
+  const unset = rows.filter(r => !(r.days > 0)).length;
   return `
     <div class="stg-card" style="margin-top:18px;">
       <div class="stg-section-toolbar">
         <div>
           <h3>รอบเติมสินค้า (Segment 2 ทีละสินค้า)</h3>
-          <p class="stg-mig-sub">จำนวนวันที่สินค้าแต่ละชุดใช้หมด &middot; rw = วัน × Buffer &middot; ลูกค้าที่สินค้าตัวไหนถึงรอบ REFILL จะขึ้นในคอลัมน์ "สินค้าใกล้หมด" ของหน้า Membership &middot; ชื่อสินค้าต้องตรงกับในข้อมูล (ไม่สนตัวพิมพ์เล็ก/ใหญ่)</p>
+          <p class="stg-mig-sub">จำนวนวันที่สินค้าแต่ละ SKU ใช้หมด &middot; rw = วัน × Buffer &middot; ลูกค้าที่สินค้าตัวไหนถึงรอบ REFILL จะขึ้นในคอลัมน์ "สินค้าใกล้หมด" ของหน้า Membership<br>
+            ตารางดึงทุก SKU ที่ขายตั้งแต่ 01/01/2026 จากข้อมูลให้เอง (ไม่รวมของแถม เช่น แก้วน้ำ ขวดเชค ผ้าปิดตา ถุงผ้า) &middot; สินค้าที่ไม่มีรอบเติมไม่นำมาคิด Segment 2</p>
         </div>
         <div style="display:flex; gap:8px;">
           <button class="stg-btn stg-btn-ghost" onclick="stgResetRefillDays()"><i class="fas fa-rotate-left"></i> คืนค่าเริ่มต้น</button>
           <button class="stg-btn stg-btn-primary" id="stg-refill-save-btn" onclick="stgSaveRefillDays()"><i class="fas fa-save"></i> บันทึกรอบเติม</button>
         </div>
       </div>
-      <div class="stg-seg-row">
-        <label for="stg-refill-default"><b>สินค้าที่ไม่อยู่ในตาราง</b><br><span class="stg-mig-sub">ใช้รอบเติมนี้ (และเป็นรอบขั้นต่ำของ Segment 2 จากออเดอร์ล่าสุด)</span></label>
-        <span class="stg-seg-value"><input type="number" id="stg-refill-default" class="stg-input stg-mig-input" min="1" max="3650" step="1" value="${stgEscapeHtml(cfg.defaultDays)}"> วัน</span>
-      </div>
-      ${missing.length ? `<div class="stg-refill-missing"><span class="stg-mig-sub">สินค้าในข้อมูลที่ยังไม่มีรอบเติม (คลิกเพื่อเพิ่ม):</span>
-        ${missing.map(k => `<button type="button" class="stg-chip-btn" data-key="${stgEscapeHtml(k)}" onclick="stgAddRefillRow(this.dataset.key); this.remove();">+ ${stgEscapeHtml(k)}</button>`).join('')}</div>` : ''}
+      ${fresh.length || unset ? `<div class="stg-refill-missing"><span class="stg-mig-sub"><i class="fas fa-circle-info"></i>
+        ${fresh.length ? `SKU ใหม่จากข้อมูล ${fresh.length} รายการ (ป้าย "ใหม่" - รอบเติมเดาจาก SKU กลุ่มเดียวกัน ตรวจแล้วกดบันทึก)` : ''}
+        ${unset ? `${fresh.length ? ' &middot; ' : ''}ยังไม่ได้ตั้งรอบเติม ${unset} รายการ (ยังไม่นำมาคิด Segment 2)` : ''}</span></div>` : ''}
       <div class="stg-table-wrapper" style="max-height:420px; overflow-y:auto; margin-top:10px;">
         <table class="stg-table">
           <thead><tr><th style="text-align:left;">สินค้า</th><th>รอบเติม</th><th style="width:60px;"></th></tr></thead>
-          <tbody id="stg-refill-body">${cfg.items.map(it => stgRefillRowHtml(it.key, it.days)).join('')}</tbody>
+          <tbody id="stg-refill-body">${rows.map(r => stgRefillRowHtml(r.key, r.days, r.auto)).join('')}</tbody>
         </table>
       </div>
       <button type="button" class="stg-btn stg-btn-ghost" style="margin-top:10px;" onclick="stgAddRefillRow('')"><i class="fas fa-plus"></i> เพิ่มสินค้า</button>
@@ -863,7 +910,7 @@ function stgBuildRefillSection() {
 window.stgAddRefillRow = function(key) {
   const body = document.getElementById('stg-refill-body');
   if (!body) return;
-  body.insertAdjacentHTML('afterbegin', stgRefillRowHtml(key || '', stgGetRefillDays().defaultDays));
+  body.insertAdjacentHTML('afterbegin', stgRefillRowHtml(key || '', null, false));
   const input = body.querySelector('.stg-refill-days');
   if (input) input.focus();
 };
@@ -884,8 +931,6 @@ function stgPersistRefillDays(value, successMessage) {
 }
 window.stgSaveRefillDays = function() {
   const isDay = (v) => /^\d+$/.test(String(v).trim()) && Number(v) >= 1 && Number(v) <= 3650;
-  const def = document.getElementById('stg-refill-default');
-  if (!def || !isDay(def.value)) { stgToast('รอบเติมต้องเป็นจำนวนเต็ม 1 ถึง 3650 วัน', 'error'); if (def) def.focus(); return; }
   const items = [], seen = new Set();
   for (const tr of document.querySelectorAll('#stg-refill-body .stg-refill-row')) {
     const keyEl = tr.querySelector('.stg-refill-key'), daysEl = tr.querySelector('.stg-refill-days');
@@ -893,15 +938,20 @@ window.stgSaveRefillDays = function() {
     if (!key && !String(daysEl.value).trim()) continue; // แถวว่างที่เพิ่มแล้วไม่ได้กรอก
     if (!key) { stgToast('กรุณากรอกชื่อสินค้าให้ครบ', 'error'); keyEl.focus(); return; }
     if (seen.has(key)) { stgToast('สินค้า ' + key + ' ซ้ำกัน', 'error'); keyEl.focus(); return; }
+    if (!String(daysEl.value).trim()) { seen.add(key); continue; } // ยังไม่ตั้งรอบเติม = ยังไม่คิด Segment 2 (แสดงในตารางต่อไป)
     if (!isDay(daysEl.value)) { stgToast('รอบเติมของ ' + key + ' ต้องเป็นจำนวนเต็ม 1 ถึง 3650 วัน', 'error'); daysEl.focus(); return; }
     seen.add(key);
     items.push({ key, days: Number(daysEl.value) });
   }
-  stgPersistRefillDays({ defaultDays: Number(def.value), items }, 'บันทึกรอบเติมสินค้าแล้ว');
+  const saved = stgSavedRefillDays();
+  const excluded = new Set(((saved && saved.excluded) || []).map(stgRefillKey));
+  __stgRefillRemoved.forEach(k => { if (!seen.has(k)) excluded.add(k); });
+  seen.forEach(k => excluded.delete(k)); // เพิ่มกลับเข้าตารางเอง
+  stgPersistRefillDays({ items, excluded: Array.from(excluded).sort() }, 'บันทึกรอบเติมสินค้าแล้ว');
 };
 window.stgResetRefillDays = function() {
   if (!confirm('คืนค่ารอบเติมสินค้าทั้งหมดเป็นค่าเริ่มต้นใช่หรือไม่?')) return;
-  stgPersistRefillDays(stgDefaultRefillDays(), 'คืนค่าเริ่มต้นแล้ว');
+  stgPersistRefillDays({ items: stgDefaultRefillItems(), excluded: [] }, 'คืนค่าเริ่มต้นแล้ว');
 };
 
 function stgPersistSegmentRules(rules, successMessage) {
@@ -1830,6 +1880,8 @@ function stgInjectStyles() {
     .stg-mig-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
     .stg-mig-sub { font-size: 12px; color: #64748b; margin: 2px 0 0 0; }
     .stg-refill-key { width: 100%; max-width: 360px; padding: 5px 8px; }
+    .stg-refill-new { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 600; }
+    .stg-refill-auto td { background: #f8fbff; }
     .stg-refill-missing { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
     .stg-chip-btn { border: 1px dashed #cbd5e1; background: #fff; color: #475569; border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; cursor: pointer; }
     .stg-chip-btn:hover { border-color: #1e293b; color: #1e293b; }

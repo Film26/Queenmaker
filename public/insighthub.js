@@ -112,15 +112,19 @@ const productConfig = {
 
 // productConfig = ค่าเริ่มต้น - องค์กรแก้รอบเติมทีละสินค้าได้ที่ Settings > แบ่งกลุ่มลูกค้า (getRefillDaysConfig ใน settings.js)
 window.QM_DEFAULT_REFILL_DAYS = productConfig;
+// สินค้าที่ไม่มีรอบเติม (ของแถม เช่น แก้วน้ำ ผ้าปิดตา ถุงผ้า หรือยังไม่ได้ตั้ง) -> null = ไม่นำมาคิด Segment 2
+// REFILL_FALLBACK_DAYS ใช้เฉพาะตอนออเดอร์ล่าสุดไม่มีสินค้าที่มีรอบเติมเลย (Segment 2 ของลูกค้ายังต้องมีค่า)
+const REFILL_FALLBACK_DAYS = 30;
 function getRefillTable() {
   const cfg = typeof window.getRefillDaysConfig === 'function' ? window.getRefillDaysConfig() : null;
-  return cfg || { defaultDays: 30, map: productConfig };
+  return cfg || { map: productConfig };
 }
 function getProductDays(prodName) {
-  const t = getRefillTable();
-  if (!prodName) return t.defaultDays;
+  if (!prodName) return null;
   const key = prodName.trim().toUpperCase().replace(/\s+/g, ' ');
-  return t.map[key] !== undefined ? t.map[key] : t.defaultDays;
+  if (typeof window.qmIsGiftProduct === 'function' && window.qmIsGiftProduct(key)) return null;
+  const d = getRefillTable().map[key];
+  return d > 0 ? d : null;
 }
 
 // Multiplies the raw product refill-cycle days to add slack before flagging a customer as due for
@@ -146,18 +150,14 @@ function getCustomerSegments(daysSinceLast, refillWindow) {
   return { segment1, segment2 };
 }
 
+// รอบเติมของออเดอร์ = สินค้าในออเดอร์ที่รอบเติมยาวที่สุด (ไม่นับสินค้าที่ไม่มีรอบเติม)
 function getRefillWindow(prodStr) {
-  const defaultDays = getRefillTable().defaultDays;
-  if (!prodStr) return Math.round(defaultDays * getRefillBuffer());
-  const parts = prodStr.split('|');
-  let maxDays = defaultDays;
-  parts.forEach(p => {
+  let maxDays = 0;
+  String(prodStr || '').split('|').forEach(p => {
     const d = getProductDays(p);
-    if (d > maxDays) {
-      maxDays = d;
-    }
+    if (d && d > maxDays) maxDays = d;
   });
-  return Math.round(maxDays * getRefillBuffer());
+  return Math.round((maxDays || REFILL_FALLBACK_DAYS) * getRefillBuffer());
 }
 
 function parseToDateObj(dateStr) {

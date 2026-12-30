@@ -86,9 +86,9 @@ function memProductSegments(c, latest) {
   return Object.keys(c.families || {}).map(fam => {
     const f = c.families[fam];
     const days = memDaysBetween(f.last, latest);
-    const rw = Math.round(getProductDays(f.key) * buffer);
+    const rw = Math.round((getProductDays(f.key) || 0) * buffer); // 0 = ไม่มีรอบเติม (ของแถม/ยังไม่ตั้ง) -> ไม่คิด
     return { family: fam, key: f.key, days, rw, seg: getCustomerSegments(days, rw).segment2 };
-  }).sort((a, b) => a.days - b.days);
+  }).filter(p => p.rw > 0).sort((a, b) => a.days - b.days);
 }
 function memSegmentsOf(c, latest) {
   const days = memDaysBetween(c.last, latest);
@@ -143,7 +143,7 @@ function memBuildBase(rows) {
     if (!c.first || val < c.first.val) c.first = dd;
     const prodStr = String(getRowValue(row, ['Product Set', 'ชื่อสินค้า', 'Product', 'รายการขาย']) || '');
     // ครั้งล่าสุดที่ซื้อแต่ละกลุ่มสินค้า และชุดที่ซื้อครั้งนั้น (Segment 2 ทีละสินค้า ดู memProductSegments)
-    prodStr.split('|').map(memProductKey).filter(Boolean).forEach(key => {
+    prodStr.split('|').map(memProductKey).filter(k => k && !(window.qmIsGiftProduct && window.qmIsGiftProduct(k))).forEach(key => {
       const fam = memProductFamily(key);
       const f = c.families[fam];
       if (!f || val >= f.last.val) c.families[fam] = { last: dd, key };
